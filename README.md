@@ -365,6 +365,18 @@ LocalTranslator-github/
 └── build/               构建中间产物（已 gitignore）
 ```
 
+**每个目录都有自己的 README**，说明里面每个文件干什么、为什么这样分：
+
+| 目录 | 讲什么 |
+| :--- | :--- |
+| [desktop/](desktop/) | 源码总览、依赖方向、改代码从哪进 |
+| [desktop/Core/](desktop/Core/) | 翻译请求、Key 识别、配置加密、历史、快照兜底 |
+| [desktop/App/](desktop/App/) | 窗口、热键、托盘、无边框拖缩、消息路由 |
+| [desktop/Setup/](desktop/Setup/) | 安装流程、路径校验、四个卸载入口、删除顺序 |
+| [desktop/web/](desktop/web/) | 界面为什么用 HTML、怎么打进 exe、和 C# 怎么通信 |
+| [docs/](docs/) | 设计文档的章节索引、截图说明、改文档的注意事项 |
+| [release/](release/) | 分发文件怎么来的、为什么不放第三个 |
+
 ### 一个 exe，三种模式
 
 `release/` 里的 `Install` 和 `Uninstall` **字节完全相同**，程序按**自己的文件名**

@@ -1,0 +1,2848 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>多语言翻译</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { height: 100%; overflow: hidden; }
+
+:root {
+  /* 界面是固定浅色设计，显式声明 color-scheme，
+     否则系统开深色主题时原生下拉框、滚动条会变深色，和界面打架 */
+  color-scheme: light;
+
+  /* 内容区最大宽度：窗口拉得很宽时内容居中，避免单行文字过长、按钮被拉平 */
+  --content-max: 820px;
+
+  /* ---- 字体 ----
+     顺序有讲究：先挑 Windows 上渲染质量最好的 UI 字体，
+     再落到中文。雅黑放在 system-ui 之后，是因为
+     Segoe UI Variable 的拉丁字形更紧凑，中英混排时数字和英文更整齐。
+     缺了这些字体时会一路回退到 system-ui，不会出现豆腐块。 */
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system,
+          "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC",
+          "Hiragino Sans GB", "Noto Sans SC", sans-serif;
+  --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace,
+               "SF Mono", monospace;
+
+  /* ---- 中性色 ----
+     三级灰都带一点冷调（偏蓝而非纯灰），纯灰在浅色界面上会显得脏。
+     ink-3 用来说明文字，对白底达到 4.8:1，满足 WCAG AA；
+     ink-4 只用于装饰性元素（图标、占位），不承载需要读的信息。 */
+  --ink:    #14161a;   /* 标题、正文、译文 */
+  --ink-2:  #3f444d;   /* 次要正文 */
+  --ink-3:  #67707d;   /* 说明文字；对白底 5.0:1、对填充底 4.6:1 */
+  --ink-4:  #878f9c;   /* 图标、占位；对白底 3.3:1，图标按钮的最低可辨要求 */
+
+  --line:   #ebedf1;   /* 分隔线 */
+  --line-2: #d5d9e0;   /* 控件描边 */
+  --field:  #f5f6f8;   /* 填充底 */
+
+  --blue:      #2b6ef6;
+  --blue-2:    #1f5cd6;
+  --blue-soft: #eef3ff;
+  --blue-line: #c9dafa;
+
+  /* ---- 圆角 ----
+     只用四档：控件 / 小卡片 / 面板 / 大容器。
+     之前散落着 4~10px 七种值，看起来"每个角都不一样"。 */
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 10px;
+  --r-xl: 12px;
+
+  /* ---- 阴影 ----
+     一律用低透明度的中性色，不用纯黑：纯黑阴影在浅背景上发脏。
+     两层结构（贴边 + 扩散）比单层大模糊更"实"。 */
+  --sh-1: 0 1px 2px rgba(16,24,40,.05);
+  --sh-2: 0 1px 2px rgba(16,24,40,.06), 0 4px 12px -2px rgba(16,24,40,.08);
+  --sh-3: 0 8px 28px -6px rgba(16,24,40,.13), 0 2px 6px rgba(16,24,40,.05);
+
+  /* ---- 字号阶梯 ----
+     收敛成 6 级。中文低于 11.5px 会发糊，所以最小的两级
+     只给图标旁的数字、语言代码这类短文本用。 */
+  --fs-xs: 11.5px;   /* 辅助说明、提示 */
+  --fs-sm: 12.5px;   /* 标签、次要正文 */
+  --fs-md: 13px;     /* 正文默认 */
+  --fs-lg: 14px;     /* 输入与译文 */
+  --fs-xl: 15.5px;   /* 面板块标题 */
+}
+
+body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  font-family: var(--font);
+  font-size: var(--fs-md);
+  color: var(--ink);
+  background: #fff;
+  /* 让系统按可读性优先选择字形；对 CJK 的标点与西文间距更稳 */
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  user-select: none;
+  cursor: default;
+}
+
+.grow { flex: 1; }
+
+/* ==================== 标题栏 ==================== */
+.titlebar {
+  flex: 0 0 38px;
+  height: 38px;
+  /* 必须高于缩放热区（9000）：否则顶部 7px 的热区会盖住右上角按钮，
+     导致鼠标只有指向按钮下半部分才响应。标题栏本身就是拖动区，
+     不需要在其范围内做边缘缩放 */
+  position: relative;
+  z-index: 9100;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 max(8px, calc((100% - var(--content-max)) / 2 + 8px)) 0
+             max(14px, calc((100% - var(--content-max)) / 2 + 14px));
+  /* 纯白而不是浅灰：小窗里多一条浅灰横带会显得碎。
+     层次改用底部那条 1px 线表达 */
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+  /* 极淡的一道下阴影：内容区滚动时能和标题栏分开，
+     不滚动时几乎看不见，不会给顶部压出灰带 */
+  box-shadow: 0 1px 0 rgba(16,24,40,.02), 0 2px 8px -6px rgba(16,24,40,.16);
+}
+.logo {
+  width: 19px; height: 19px;
+  border-radius: 6px;
+  /* 与 app.ico 同一组渐变，保证视觉一致 */
+  background: linear-gradient(135deg, #2c6ff7, #5e5ce6);
+  display: flex; align-items: center; justify-content: center;
+  color: #fff;
+  flex: 0 0 auto;
+  /* 深色图案压一层极淡内高光，小尺寸下不至于糊成一块 */
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.28);
+}
+.logo svg { width: 14px; height: 14px; }
+/* 中文不加 letter-spacing：中文字距是字体自带的，硬加会松散 */
+.app-name { font-size: var(--fs-md); font-weight: 600; color: var(--ink); }
+
+.tb {
+  width: 27px; height: 27px;
+  border: 0; border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: background .13s, color .13s;
+  flex: 0 0 auto;
+}
+.tb:hover { background: #f3f4f7; color: var(--ink-2); }
+.tb.active { background: var(--blue-soft); color: var(--blue); }
+.tb.close:hover { background: #fef2f2; color: #dc2626; }
+.tb svg { width: 15px; height: 15px; }
+
+/* ==================== 主体 ==================== */
+main {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: var(--content-max);
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  /* 8px 是这套界面的基本节奏：上下元素之间统一用它，
+     不再出现 6/7/9px 这种"差一点点"的间距 */
+  gap: 8px;
+  padding: 11px 13px 13px;
+}
+
+/* 语言选择条
+   原来两个下拉 + 交换按钮是三个各自带底色的元件，并排放在一起像
+   临时拼的。现在收进一个统一的槽里：一个圆角容器、一条细边，
+   中间用交换按钮当分隔，读起来是"一组控件"而不是三个。
+   槽本身很浅，选中项才浮出白色——视线自然落在当前语言上。 */
+.dirbar {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  flex: 0 0 auto;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: #fafbfc;
+  transition: border-color .16s, background .16s;
+}
+.dirbar:hover { background: #f8f9fb; }
+.dirbar:focus-within { border-color: var(--blue-line); background: #fff; }
+
+.lang-wrap { position: relative; flex: 1 1 0; min-width: 0; }
+
+select.lang {
+  width: 100%;
+  height: 30px;
+  appearance: none;
+  -webkit-appearance: none;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  padding: 0 24px 0 11px;
+  cursor: pointer;
+  outline: none;
+  text-overflow: ellipsis;
+  transition: background .15s, border-color .15s, box-shadow .15s;
+}
+/* 悬停时该侧浮出白色卡片：指示"将要操作的是这一侧" */
+select.lang:hover { background: #fff; border-color: var(--line); }
+select.lang:focus {
+  background: #fff;
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px rgba(43,110,246,.12);
+}
+/* 自绘箭头：原生箭头在不同 DPI 下粗细不一致，且和界面其他描边图标对不上 */
+.lang-wrap::after {
+  content: "";
+  position: absolute;
+  right: 10px; top: 50%;
+  width: 5px; height: 5px;
+  margin-top: -4px;
+  border-right: 1.5px solid var(--ink-4);
+  border-bottom: 1.5px solid var(--ink-4);
+  transform: rotate(45deg);
+  pointer-events: none;
+  transition: border-color .15s;
+}
+.lang-wrap:hover::after { border-color: var(--ink-3); }
+
+.swap {
+  width: 26px; height: 26px;
+  flex: 0 0 auto;
+  margin: 0 2px;
+  border: 0; border-radius: 6px;
+  background: transparent;
+  color: var(--ink-4);
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: background .15s, color .15s, transform .28s cubic-bezier(.34,1.4,.64,1);
+}
+.swap:hover { background: #fff; color: var(--blue); box-shadow: var(--sh-1); }
+.swap:active { transform: rotate(180deg) scale(.9); }
+.swap svg { width: 14px; height: 14px; }
+
+/* 输入区 */
+.input-wrap { position: relative; flex: 1 1 46%; min-height: 66px; display: flex; }
+
+textarea {
+  flex: 1;
+  width: 100%;
+  height: auto;
+  resize: none;
+  border: 1px solid var(--line-2);
+  background: #fff;
+  border-radius: var(--r-lg);
+  padding: 11px 13px;
+  font-family: inherit;
+  font-size: var(--fs-lg);
+  line-height: 1.7;
+  color: var(--ink);
+  outline: none;
+  user-select: text;
+  cursor: text;
+  /* 常驻一层极淡内阴影：输入区是白色的，只靠描边会显得薄、像贴纸 */
+  box-shadow: inset 0 1px 2px rgba(16,24,40,.03);
+  transition: border-color .16s, box-shadow .16s;
+}
+textarea:hover { border-color: #c3c8d1; }
+textarea:focus {
+  border-color: var(--blue);
+  box-shadow: inset 0 1px 2px rgba(16,24,40,.02), 0 0 0 3px rgba(43,110,246,.11);
+}
+textarea::placeholder { color: var(--ink-4); }
+
+/* 输入框内的朗读按钮 */
+
+.mini-icon {
+  width: 22px; height: 22px;
+  border: 0; border-radius: 6px;
+  background: transparent;
+  color: var(--ink-4);
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: background .12s, color .12s;
+}
+.mini-icon:hover { background: #e7e9ee; color: var(--blue); }
+.mini-icon:active { transform: translateY(1px); }
+.mini-icon.on { color: var(--blue); }
+.mini-icon svg { width: 13px; height: 13px; }
+
+/* 按钮行 */
+.actions { display: flex; gap: 8px; flex: 0 0 auto; }
+.btn {
+  height: 34px;
+  border: 0; border-radius: var(--r-md);
+  font-family: inherit; font-size: var(--fs-sm); font-weight: 600;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  transition: background .13s, transform .08s, box-shadow .13s, color .13s;
+}
+.btn:active { transform: translateY(1px); }
+.btn.primary:active { box-shadow: 0 1px 2px rgba(31,92,214,.2); }
+
+/* 主按钮。
+   原来用 "饱和蓝渐变 + 双层彩色阴影"，在这么小的窗口里显得很用力。
+   改成近乎纯色：极淡渐变（1.5% 明度差）保留一点体积感，
+   阴影换成中性色——彩色阴影会让按钮边缘发紫。 */
+.btn.primary {
+  flex: 1;
+  background: linear-gradient(180deg, #3f7df8 0%, var(--blue) 55%, #2a68ef 100%);
+  color: #fff;
+  /* 内高光（上缘）+ 中性投影（落地）。两层就够，
+     再加彩色光晕会让按钮在浅底上"发亮"得不自然 */
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.22),
+              0 1px 2px rgba(16,24,40,.12),
+              0 2px 6px -2px rgba(43,110,246,.22);
+  text-shadow: 0 1px 1px rgba(0,0,0,.07);
+}
+.btn.primary:hover {
+  background: linear-gradient(180deg, #3574f5 0%, #2568f2 55%, var(--blue-2) 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.24),
+              0 1px 2px rgba(16,24,40,.12),
+              0 4px 10px -3px rgba(43,110,246,.3);
+}
+.btn.primary:disabled {
+  background: #c8d6f5;
+  color: #fff;
+  box-shadow: none; cursor: default; transform: none;
+  text-shadow: none;
+}
+
+/* 清空是次要操作，做成轻量文字按钮，不再和主按钮抢视觉重量 */
+.btn.ghost {
+  width: 62px;
+  background: transparent;
+  color: var(--ink-3);
+  font-weight: 500;
+  flex: 0 0 auto;
+  box-shadow: inset 0 0 0 1px transparent;
+}
+.btn.ghost:hover {
+  background: #f7f8fa;
+  color: var(--ink-2);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.btn.ghost:disabled { opacity: .4; cursor: default; background: transparent; }
+
+/* 快捷键键帽。
+   以前写 "Ctrl ↵"：↵ 既是回车符号又能读成"换行"，同一个键在
+   按钮上和在空状态里还用了两种写法（Ctrl ↵ / Ctrl + Enter）。
+   现在统一成两个独立键帽，一眼看出是"两个键一起按"。 */
+kbd {
+  font-family: var(--font);
+  font-size: 10.5px;
+  font-weight: 600;
+  /* 键帽是拉丁字母，这里加字距是安全的，能让 Caps 名更好认 */
+  letter-spacing: .3px;
+  font-variant-numeric: tabular-nums;
+  background: rgba(255,255,255,.18);
+  border: 1px solid rgba(255,255,255,.2);
+  padding: 1px 5px;
+  border-radius: 4px;
+  line-height: 1.45;
+  opacity: .95;
+  white-space: nowrap;
+}
+/* 组合键：键帽之间放一个独立的加号。
+   注意不能用 kbd + kbd::before —— 伪元素属于第二个键帽，加号会被
+   画进 [Enter] 内部，变成 [Ctrl][+Enter] 这种怪样子。 */
+.keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.keys .sep {
+  /* 加号要看得清：太细会被读成"两个键顺序按"，而不是"同时按" */
+  opacity: .75;
+  font-weight: 700;
+  font-size: 11px;
+  line-height: 1;
+}
+
+/* 空状态里的键帽：浅底深字，和上面的说明文字同一层级 */
+.ph-kbd {
+  background: #fff;
+  border: 1px solid var(--line-2);
+  color: var(--ink-2);
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.45;
+  box-shadow: 0 1px 0 rgba(16,24,40,.04);
+}
+
+.spinner {
+  width: 12px; height: 12px;
+  border: 1.8px solid rgba(255,255,255,.35);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin .7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* 提示条：置顶浮层，图标 + 文字 + 可关闭，自动消失。
+   z-index 必须高于设置面板（.sheet = 10），否则在设置里操作时提示会被盖住 */
+.msg {
+  display: none;
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 9500;
+  align-items: flex-start;
+  gap: 8px;
+  width: max-content;
+  max-width: min(92%, 560px);
+  font-size: var(--fs-xs);
+  line-height: 1.55;
+  color: #b42318;
+  background: #fef3f2;
+  border-left: 3px solid #f97066;
+  border-radius: var(--r-md);
+  padding: 8px 9px 8px 10px;
+  /* 中性色阴影，不用纯黑——纯黑阴影投在浅色浮层下缘会发灰 */
+  box-shadow: var(--sh-3);
+}
+.msg.show {
+  display: flex;
+  animation: msgIn .18s cubic-bezier(.32,.72,0,1);
+}
+.msg.out { animation: msgOut .2s ease forwards; }
+@keyframes msgIn {
+  from { opacity: 0; transform: translateX(-50%) translateY(6px); }
+  to   { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+@keyframes msgOut {
+  to { opacity: 0; transform: translateX(-50%) translateY(4px); }
+}
+
+.msg-icon {
+  flex: 0 0 auto;
+  width: 14px; height: 14px;
+  margin-top: 1px;
+}
+.msg-icon svg { width: 14px; height: 14px; display: block; }
+.msg-text { flex: 1; min-width: 0; word-break: break-word; }
+.msg-close {
+  flex: 0 0 auto;
+  width: 17px; height: 17px;
+  border: 0; border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  opacity: .45;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  padding: 0;
+  transition: opacity .13s, background .13s;
+}
+.msg-close:hover { opacity: 1; background: rgba(0,0,0,.05); }
+.msg-close svg { width: 9px; height: 9px; }
+
+.msg.info {
+  color: #0b5f8a;
+  background: #f0f9ff;
+  border-left-color: #38bdf8;
+}
+.msg.ok {
+  color: #15703c;
+  background: #f0fdf4;
+  border-left-color: #4ade80;
+}
+.msg.warn {
+  color: #9a5b06;
+  background: #fffbeb;
+  border-left-color: #fbbf24;
+}
+
+/* 结果区 */
+.result {
+  flex: 1 1 54%;
+  min-height: 48px;
+  position: relative;
+  /* 比输入框深一档的底，加上细边，和白色输入区形成"输入 / 输出"的对比。
+     顶部一条内高光让平面有一点点厚度，不至于像一块纯色填充 */
+  background: #f7f8fa;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  padding: 11px 13px;
+  overflow-y: auto;
+  user-select: text;
+  cursor: text;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.9);
+  transition: background .16s, border-color .16s;
+}
+.result:hover { background: #f6f7f9; }
+.result.has { background: #fbfcfd; border-color: #e8ebf0; }
+.result-text {
+  display: none;
+  font-size: var(--fs-lg);
+  line-height: 1.75;
+  white-space: pre-wrap;
+  /* 中日韩文本没有空格，浏览器默认的 break-word 会在词组中间断开；
+     pretty 让断行尽量落在语义边界上（WebView2 117+ 支持，旧版自动忽略） */
+  overflow-wrap: break-word;
+  text-wrap: pretty;
+  color: var(--ink);
+  tab-size: 4;
+}
+/* 译文出现时的淡入，避免文字突然跳出来 */
+.result-text.fresh { animation: resultIn .16s ease-out; }
+@keyframes resultIn {
+  from { opacity: 0; transform: translateY(2px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.result.has .result-text { display: block; }
+.result.has .placeholder { display: none; }
+
+/* 空状态：图标 + 主副两行说明，比单独一行灰字更像"已完成设计的状态"。
+   颜色比正文浅但要能读：原来的 #a8aeb9 / #bcc2cd 在白底上几乎看不见。 */
+.placeholder {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 0 10px;
+  text-align: center;
+}
+/* 图标放在一块柔和的浅底里：单独一个灰线条图标飘在空白上会显得仓促，
+   给它一个"位置"之后，空状态看起来是设计过的，而不是忘了填内容 */
+.ph-icon {
+  width: 40px; height: 40px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #fff, #f2f4f7);
+  border: 1px solid var(--line);
+  box-shadow: var(--sh-1);
+  color: #a9b1be;
+  margin-bottom: 1px;
+}
+.ph-icon svg { width: 20px; height: 20px; display: block; }
+.ph-main { font-size: var(--fs-sm); color: #3f444d; line-height: 1.45; }
+.ph-sub {
+  font-size: var(--fs-xs);
+  /* 副行放的是"按 Ctrl+Enter"这种操作提示，是需要读的信息，
+     不能当成装饰压到 2:1。用 #666d7a 拿到 4.8:1，与主行(9.8:1)
+     靠深浅和字号拉开层级 */
+  color: #666d7a;
+  line-height: 1.5;
+  display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
+  justify-content: center;
+}
+
+/* 复制按钮：向右浮动而不是绝对定位。
+   绝对定位会浮在文字上方，长译文的第一行末尾被压住；
+   浮动则让文字自动环绕——只有首行让位，后面每行照常占满宽度。 */
+.result-tools {
+  display: none;
+  float: right;
+  gap: 2px;
+  background: rgba(255,255,255,.95);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  padding: 2px;
+  box-shadow: var(--sh-1);
+  /* 负边距让按钮贴近右上角，同时和首行文字留一点呼吸 */
+  margin: -2px -3px 5px 7px;
+}
+.result.has .result-tools { display: flex; }
+.result-tools .mini-icon { width: 23px; height: 23px; }
+.result-tools .mini-icon:hover { background: var(--blue-soft); color: var(--blue); }
+
+/* ==================== 设置面板 ==================== */
+.sheet {
+  position: absolute;
+  /* 从标题栏下方开始，而不是覆盖整个窗口：
+     这样设置面板打开时，标题栏依然可以拖动窗口，缩放热区也不受影响。
+     数值与 .titlebar 的高度保持一致 */
+  top: 38px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  transform: translateY(100%);
+  transition: transform .26s cubic-bezier(.32,.72,0,1), box-shadow .26s;
+  visibility: hidden;
+  /* 上边缘投影：面板"滑上来"的感觉更明确，和下面的内容分出层 */
+  box-shadow: 0 -1px 0 var(--line), 0 -10px 30px -8px rgba(16,24,40,.1);
+}
+.sheet.open { transform: translateY(0); visibility: visible; }
+
+.sheet-body {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: var(--content-max);
+  align-self: center;
+  overflow-y: auto;
+  /* 11px：首次使用（顶部多一条引导条）时正好一屏放下，不用滚动 */
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sheet-foot {
+  flex: 0 0 auto;
+  display: flex; justify-content: flex-end; gap: 8px;
+  padding: 11px max(14px, calc((100% - var(--content-max)) / 2 + 14px))
+             11px max(14px, calc((100% - var(--content-max)) / 2 + 14px));
+  border-top: 1px solid var(--line);
+  /* 极淡的底色：让"操作区"和"内容区"分开，但又不至于像第二条工具栏 */
+  background: #fcfcfd;
+}
+.sheet-foot .btn { width: 80px; flex: 0 0 auto; }
+.sheet-foot .btn.test {
+  width: auto;
+  padding: 0 13px;
+  margin-right: auto;
+  /* 测试是次要动作，用描边而不是纯文字，和右侧两个按钮拉开层级 */
+  border: 1px solid var(--line-2);
+  background: #fff;
+  color: var(--ink-2);
+  font-weight: 500;
+}
+.sheet-foot .btn.test:hover { background: #f8f9fb; border-color: #c3c8d1; color: var(--ink); }
+
+/* ==================== 翻译历史面板 ==================== */
+/* 复用 .sheet 的定位与滑入动画，只换内部结构。
+   列表要能撑满剩余高度并独立滚动——历史一多，整面板跟着滚
+   会让顶部标题和底部按钮都跑出视野。 */
+.hist-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 14px 9px;
+  border-bottom: 1px solid var(--line);
+}
+.hist-title { font-size: var(--fs-lg); font-weight: 700; color: var(--ink); }
+/* 计数用等宽数字：条数变化时右边的时间和按钮不会跟着左右跳 */
+.hist-count {
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.hist-clear {
+  margin-left: auto;
+  height: 25px;
+  padding: 0 10px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: #fff;
+  font-family: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: border-color .13s, background .13s, color .13s;
+}
+.hist-clear:hover { border-color: #fca5a5; background: #fef2f2; color: #dc2626; }
+.hist-clear.armed {
+  border-color: #ef4444;
+  background: #dc2626;
+  color: #fff;
+  font-weight: 600;
+}
+.hist-clear.armed:hover { background: #b91c1c; border-color: #b91c1c; color: #fff; }
+.hist-clear:disabled { opacity: .45; cursor: default; border-color: var(--line-2); background: #fff; color: var(--ink-4); }
+
+.hist-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 14px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* 单条记录：整块可点（回填），删除按钮浮在右上角 */
+.hist-item {
+  /* 纵向 flex + 滚动容器里，子项默认会被压扁，必须显式禁止收缩 */
+  flex: 0 0 auto;
+  position: relative;
+  padding: 9px 30px 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: #fff;
+  cursor: pointer;
+  transition: border-color .14s, background .14s, box-shadow .14s;
+}
+/* hover 时加一层极淡投影：200 条列表里，鼠标所指的那条要"浮"起来一点 */
+.hist-item:hover {
+  border-color: var(--blue-line);
+  background: #fafcff;
+  box-shadow: var(--sh-1);
+}
+.hist-item:active { background: #f3f7ff; }
+
+.hist-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 3px;
+}
+.hist-lang {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--blue);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hist-time {
+  margin-left: auto;
+  font-size: var(--fs-xs);
+  color: var(--ink-4);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  transition: color .14s;
+}
+.hist-item:hover .hist-time { color: var(--ink-3); }
+.hist-src {
+  font-size: var(--fs-xs);
+  line-height: 1.55;
+  color: var(--ink);
+  /* 两行截断：只看摘要就能认出是哪一条，又不至于把面板撑爆 */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+.hist-tgt {
+  margin-top: 3px;
+  font-size: var(--fs-xs);
+  line-height: 1.55;
+  color: var(--ink-3);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.hist-del {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 20px; height: 20px;
+  display: flex; align-items: center; justify-content: center;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink-4);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  /* 平时不显示，鼠标进到这一条才出现，避免 200 条记录刷一片叉 */
+  opacity: 0;
+  transition: opacity .13s, background .13s, color .13s;
+}
+.hist-item:hover .hist-del { opacity: 1; }
+.hist-del:hover { background: #fee2e2; color: #dc2626; }
+
+/* 空状态 */
+.hist-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 20px 10px;
+  text-align: center;
+  color: var(--ink-4);
+}
+.hist-empty svg { width: 26px; height: 26px; color: #b9c0cb; }
+.hist-empty-main { font-size: var(--fs-sm); color: #3f444d; }
+.hist-empty-sub { font-size: var(--fs-xs); line-height: 1.55; color: #666d7a; }
+
+/* ==================== 存储位置 ==================== */
+/* 路径很长，用等宽字体；超出部分在 JS 里做"中间省略"，
+   保留盘符和最后一级目录——这两段才是辨认位置的关键。 */
+.path-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.path-box {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: #f8f9fb;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  user-select: text;
+}
+
+/* 分组标题：把"历史""存储"这类设置项和上面的功能项分开 */
+.sect-title {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--ink-2);
+  /* 中文小标题不加字距，靠字重和上面那条分隔线区分就够了 */
+  margin-top: 9px;
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
+  flex: 0 0 auto;
+}
+/* 第一个分组不需要顶部分隔线：它上面本来就是别的内容，再加线会以为断了 */
+.sect-title:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+
+/* 首次配置引导 / 通用说明块 */
+.notice {
+  display: flex;
+  gap: 9px;
+  padding: 10px 11px;
+  border-radius: var(--r-md);
+  background: #f4f8ff;
+  border: 1px solid #dbe7fb;
+  flex: 0 0 auto;
+}
+.notice-icon {
+  flex: 0 0 auto;
+  width: 15px; height: 15px;
+  margin-top: 1px;
+  color: #2563eb;
+}
+.notice-icon svg { width: 15px; height: 15px; display: block; }
+.notice-body { flex: 1; min-width: 0; }
+.notice-title {
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: #1b4bc4;
+  margin-bottom: 2px;
+}
+.notice-text {
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+  color: #3a6699;
+  user-select: text;
+}
+
+.field { display: flex; flex-direction: column; gap: 5px; }
+.field > label {
+  font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2);
+  display: flex; align-items: center;
+}
+.hint { font-size: var(--fs-xs); line-height: 1.55; color: var(--ink-3); }
+.hint-inline {
+  margin-left: 8px;
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--ink-4);
+}
+.hint.warn { color: #d97706; }
+
+input[type=text], input[type=password], input[type=url] {
+  height: 32px;
+  width: 100%;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  padding: 0 10px;
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  color: var(--ink);
+  background: #fff;
+  outline: none;
+  user-select: text;
+  transition: border-color .15s, box-shadow .15s;
+}
+input:hover { border-color: #c3c8d1; }
+input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(43,110,246,.1); }
+input::placeholder { color: var(--ink-4); }
+
+select.plain {
+  height: 32px;
+  width: 100%;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  padding: 0 8px;
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  color: var(--ink);
+  background: #fff;
+  outline: none;
+  cursor: pointer;
+}
+select.plain:hover { border-color: #c3c8d1; }
+select.plain:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(43,110,246,.1); }
+
+.key-row { display: flex; gap: 6px; }
+.key-row input { flex: 1; }
+
+/* 自动识别结果。
+   用户只填了 Key，程序替他把服务商、地址、模型都定好了——
+   这一块就是唯一的反馈出口，所以三种状态（进行中/成功/失败）
+   必须一眼可辨，且失败时要能说清"下一步该做什么"。 */
+.conn {
+  display: flex;
+  gap: 9px;
+  margin-top: 7px;
+  padding: 9px 10px;
+  border-radius: var(--r-md);
+  background: #f8f9fb;
+  border: 1px solid var(--line);
+  align-items: flex-start;
+  flex: 0 0 auto;
+  transition: background .16s, border-color .16s;
+}
+.conn-dot {
+  flex: 0 0 auto;
+  width: 14px; height: 14px;
+  margin-top: 1px;
+  border: 2px solid #ccd2dc;
+  border-radius: 50%;
+  box-sizing: border-box;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 9px; font-weight: 700; color: #fff; line-height: 1;
+}
+.conn-body { flex: 1; min-width: 0; }
+.conn-main {
+  font-size: var(--fs-xs);
+  line-height: 1.55;
+  color: var(--ink-2);
+  user-select: text;
+  word-break: break-word;
+}
+.conn-sub {
+  margin-top: 2px;
+  font-size: var(--fs-xs);
+  line-height: 1.55;
+  color: var(--ink-3);
+  user-select: text;
+  word-break: break-word;
+}
+
+.conn[data-state=busy] { background: #f8faff; border-color: #bcd3ff; }
+.conn[data-state=busy] .conn-dot {
+  border-color: #d5e2ff;
+  border-top-color: var(--blue);
+  animation: spin .8s linear infinite;
+}
+
+.conn[data-state=ok] { background: #f0fdf4; border-color: #bbf7d0; }
+.conn[data-state=ok] .conn-dot { border: 0; background: #22c55e; }
+.conn[data-state=ok] .conn-dot::after { content: "✓"; }
+.conn[data-state=ok] .conn-main { color: #15803d; font-weight: 600; }
+
+.conn[data-state=warn] { background: #fffbeb; border-color: #fde68a; }
+.conn[data-state=warn] .conn-dot { border: 0; background: #f59e0b; }
+.conn[data-state=warn] .conn-dot::after { content: "!"; }
+.conn[data-state=warn] .conn-main { color: #b45309; font-weight: 600; }
+
+.conn[data-state=bad] { background: #fef2f2; border-color: #fecaca; }
+.conn[data-state=bad] .conn-dot { border: 0; background: #ef4444; }
+.conn[data-state=bad] .conn-dot::after { content: "!"; }
+.conn[data-state=bad] .conn-main { color: #dc2626; font-weight: 600; }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.mini {
+  height: 32px;
+  flex: 0 0 auto;
+  padding: 0 11px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  background: #f8f9fb;
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: background .13s, border-color .13s;
+}
+.mini:hover { background: #f1f3f6; border-color: #c3c8d1; }
+.mini:disabled { opacity: .5; cursor: default; }
+
+.group-title {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--ink-3);
+  margin-top: 2px;
+}
+
+.divider { height: 1px; background: var(--line); margin: 1px 0; flex: 0 0 auto; }
+
+/* 快捷键录制 */
+.hotkey {
+  height: 32px;
+  border: 1px dashed var(--line-2);
+  border-radius: var(--r-md);
+  display: flex; align-items: center; justify-content: center;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--blue);
+  background: #f8f9fb;
+  cursor: pointer;
+  transition: border-color .15s, background .15s, color .15s;
+}
+.hotkey:hover { border-color: #b9cdf5; background: #f2f6ff; }
+.hotkey.recording {
+  border-style: solid;
+  border-color: var(--blue);
+  background: var(--blue-soft);
+  animation: pulse 1.3s ease-in-out infinite;
+}
+
+/* 检测结果状态 */
+.hotkey.ok {
+  border-style: solid;
+  border-color: #86efac;
+  background: #f0fdf4;
+  color: #15803d;
+}
+.hotkey.warn {
+  border-style: solid;
+  border-color: #fcd34d;
+  background: #fffbeb;
+  color: #b45309;
+  animation: none;
+}
+.hotkey.bad {
+  border-style: solid;
+  border-color: #fca5a5;
+  background: #fef2f2;
+  color: #dc2626;
+  animation: none;
+}
+.hotkey.checking {
+  border-style: solid;
+  border-color: #bcd3ff;
+  background: #f8faff;
+  color: var(--ink-3);
+  animation: none;
+}
+
+.hint.ok { color: #15803d; }
+
+/* 推荐组合 */
+.hk-suggest {
+  margin-top: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.hk-suggest-label { font-size: var(--fs-xs); color: var(--ink-3); }
+.hk-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.hk-chip {
+  height: 25px;
+  padding: 0 9px;
+  border: 1px solid var(--blue-line);
+  border-radius: var(--r-sm);
+  background: #f6f9ff;
+  color: var(--blue);
+  font-family: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .13s, border-color .13s;
+}
+.hk-chip:hover { background: var(--blue-soft); border-color: #b9cdf5; }
+.hk-chip.first { border-color: #b9cdf5; background: #eef3ff; }
+@keyframes pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(44,111,247,.22); }
+  50%      { box-shadow: 0 0 0 4px rgba(44,111,247,0); }
+}
+
+/* 开关 */
+.switch-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  /* 负边距 + 内边距：让悬停高亮比文字略宽，行与行之间还是对齐的 */
+  padding: 5px 8px;
+  margin: 0 -8px;
+  border-radius: var(--r-md);
+  transition: background .14s;
+}
+.switch-row:hover { background: #f8f9fb; }
+.switch-text { flex: 1; min-width: 0; }
+.switch-title { font-size: var(--fs-sm); font-weight: 600; color: var(--ink); }
+.switch-desc { font-size: var(--fs-xs); color: var(--ink-3); margin-top: 1px; line-height: 1.5; }
+
+.switch { position: relative; width: 36px; height: 20px; flex: 0 0 auto; cursor: pointer; }
+.switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+.switch span {
+  position: absolute; inset: 0;
+  background: #d8dce3;
+  border-radius: 20px;
+  transition: background .2s;
+}
+.switch span::after {
+  content: "";
+  position: absolute;
+  width: 16px; height: 16px;
+  left: 2px; top: 2px;
+  background: #fff;
+  border-radius: 50%;
+  box-shadow: 0 1px 2px rgba(0,0,0,.2);
+  transition: transform .2s;
+}
+.switch input:checked + span { background: var(--blue); }
+.switch input:checked + span::after { transform: translateX(16px); }
+
+/* ==================== 悬浮提示 ==================== */
+/* 自己实现而不用原生 title：
+   原生 tooltip 在 WebView2 + DPI 缩放下触发区域会偏移（实测只有指向按钮
+   右下角才弹），延迟也长。自己做可以做到「进入整个按钮就显示」，位置也准。 */
+.tip {
+  position: fixed;
+  z-index: 9800;
+  /* 长提示要能换行。原来 max-width:240px + nowrap 会把超长文案直接裁掉
+     （实测"已置顶（失焦隐藏开启，仅在窗口显示期间有效）"内容 264px，
+     盒子 240px，末尾被切）。
+     300px 能让这句 22 字的话在默认窗口里一行放下；窗口再窄就自动换行，
+     并且上限跟着窗口走，不会超出屏幕。 */
+  max-width: min(300px, calc(100vw - 24px));
+  width: max-content;
+  padding: 6px 10px;
+  border-radius: var(--r-sm);
+  background: rgba(20, 22, 26, .94);
+  color: #fff;
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  font-weight: 500;
+  white-space: normal;
+  word-break: break-word;
+  text-align: left;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-2px);
+  transition: opacity .13s ease, transform .13s ease;
+  box-shadow: 0 3px 12px rgba(0,0,0,.22);
+}
+.tip.show {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* ==================== 窗口缩放手柄 ==================== */
+/* 热区比视觉边缘宽，好瞄准；z-index 高于设置面板，所以面板打开时也能缩放 */
+.rz { position: fixed; z-index: 9000; }
+
+/* 左、右、下三边可缩放；顶部是标题栏，拖它就是移动窗口，不做缩放 */
+.rz-b { left: 0; right: 0; bottom: 0; height: 7px; cursor: ns-resize; }
+.rz-l { top: 0; bottom: 0; left: 0; width: 7px; cursor: ew-resize; }
+.rz-r { top: 0; bottom: 0; right: 0; width: 7px; cursor: ew-resize; }
+
+/* 底部两角加大，斜向缩放更好点中 */
+.rz-bl, .rz-br { width: 14px; height: 14px; z-index: 9001; }
+.rz-br { bottom: 0; right: 0; cursor: nwse-resize; }
+.rz-bl { bottom: 0; left: 0; cursor: nesw-resize; }
+
+/* 悬停时给一点视觉反馈，让用户知道这里可以拖动 */
+.rz-b:hover, .rz-l:hover, .rz-r:hover,
+.rz-bl:hover, .rz-br:hover {
+  background: rgba(44,111,247,.09);
+}
+
+/* ==================== 滚动条 ==================== */
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: #d2d7de;
+  border-radius: 5px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover { background: #bcc2cb; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background: #c3c8d2; background-clip: content-box; }
+</style>
+</head>
+<body>
+
+<!-- 标题栏（拖动区域） -->
+<div class="titlebar" id="titlebar">
+  <div class="logo">
+    <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M16 23h25"/>
+      <path d="M34 15.5 41.5 23 34 30.5"/>
+      <path d="M23 41h25"/>
+      <path d="M30 33.5 22.5 41 30 48.5"/>
+    </svg>
+  </div>
+  <span class="app-name">多语言翻译</span>
+  <div class="grow"></div>
+  <button class="tb" id="btnPin" title="窗口置顶">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 17v5"/>
+      <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
+    </svg>
+  </button>
+  <button class="tb" id="btnHistory" title="翻译历史">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/>
+      <path d="M3 4v4.5h4.5"/>
+      <path d="M12 7.8V12l3 1.8"/>
+    </svg>
+  </button>
+  <button class="tb" id="btnSettings" title="设置">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="3"/>
+      <path d="M19.1 14.6a1.5 1.5 0 0 0 .3 1.65l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.5 1.5 0 0 0-1.65-.3 1.5 1.5 0 0 0-.9 1.37V21a2 2 0 1 1-4 0v-.1a1.5 1.5 0 0 0-.98-1.37 1.5 1.5 0 0 0-1.65.3l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.5 1.5 0 0 0 .3-1.65 1.5 1.5 0 0 0-1.37-.9H3a2 2 0 1 1 0-4h.1a1.5 1.5 0 0 0 1.37-.98 1.5 1.5 0 0 0-.3-1.65l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.5 1.5 0 0 0 1.65.3H9a1.5 1.5 0 0 0 .9-1.37V3a2 2 0 1 1 4 0v.1a1.5 1.5 0 0 0 .9 1.37 1.5 1.5 0 0 0 1.65-.3l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.5 1.5 0 0 0-.3 1.65V9a1.5 1.5 0 0 0 1.37.9H21a2 2 0 1 1 0 4h-.1a1.5 1.5 0 0 0-1.37.9z"/>
+    </svg>
+  </button>
+  <button class="tb close" id="btnHide" title="隐藏窗口（Esc）">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <path d="M18 6 6 18M6 6l12 12"/>
+    </svg>
+  </button>
+</div>
+
+<!-- 主体 -->
+<main>
+  <div class="dirbar">
+    <div class="lang-wrap"><select class="lang" id="selSrc" title="源语言"></select></div>
+    <button class="swap" id="btnSwap" title="交换语言">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 8h13M14 5l3 3-3 3"/><path d="M20 16H7M10 13l-3 3 3 3"/>
+      </svg>
+    </button>
+    <div class="lang-wrap"><select class="lang" id="selTgt" title="目标语言"></select></div>
+  </div>
+
+  <div class="input-wrap">
+    <textarea id="input" placeholder="输入或粘贴文字，自动识别语言…" spellcheck="false" autocomplete="off"></textarea>
+  </div>
+
+  <div class="actions">
+    <button class="btn primary" id="btnTranslate">
+      翻译
+      <span class="keys"><kbd>Ctrl</kbd><span class="sep">+</span><kbd>Enter</kbd></span>
+    </button>
+    <button class="btn ghost" id="btnClear">清空</button>
+  </div>
+
+  <div class="result" id="result">
+    <div class="placeholder" id="placeholder">
+      <span class="ph-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+             stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/>
+          <path d="M7 10h6M7 14h9"/>
+        </svg>
+      </span>
+      <span class="ph-main">译文会显示在这里</span>
+      <span class="ph-sub">
+        按 <kbd class="ph-kbd">Ctrl</kbd> + <kbd class="ph-kbd">Enter</kbd> 开始翻译
+      </span>
+    </div>
+    <div class="result-tools">
+      <button class="mini-icon" id="btnCopy" title="复制译文">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="9" y="9" width="13" height="13" rx="2"/>
+          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+        </svg>
+      </button>
+    </div>
+    <div class="result-text" id="resultText"></div>
+  </div>
+</main>
+
+<!-- 设置面板 -->
+<div class="sheet" id="sheet">
+
+  <div class="sheet-body">
+    <div class="notice" id="needKey" style="display:none">
+      <span class="notice-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.5"/>
+        </svg>
+      </span>
+      <div class="notice-body">
+        <div class="notice-title">填入 API Key 就能用了</div>
+        <div class="notice-text">
+          只存本机并加密 · 任一兼容服务商均可（DeepSeek、智谱、硅基流动、OpenAI…）
+        </div>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="cfgKey">API Key<span class="hint-inline" id="keyHint">仅存本机，加密保存</span></label>
+      <div class="key-row">
+        <input type="password" id="cfgKey" placeholder="粘贴 API Key，接口和模型会自动识别"
+               spellcheck="false" autocomplete="off">
+        <button class="mini" id="btnEye">显示</button>
+      </div>
+
+      <!-- 识别结果：粘贴后自动填在这里，用户不需要关心地址和模型 -->
+      <div class="conn" id="connBox" data-state="idle">
+        <span class="conn-dot"></span>
+        <div class="conn-body">
+          <div class="conn-main" id="connMain"></div>
+          <div class="conn-sub" id="connSub"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="field">
+      <label>唤出快捷键</label>
+      <div class="hotkey" id="hkBox">Ctrl+Alt+T</div>
+      <div class="hint" id="hkHint">点击后按下新组合键（需含修饰键）。</div>
+      <div class="hk-suggest" id="hkSuggest" style="display:none">
+        <span class="hk-suggest-label">试试这些没被占用的：</span>
+        <div class="hk-chips" id="hkChips"></div>
+      </div>
+    </div>
+
+    <div class="switch-row">
+      <div class="switch-text">
+        <div class="switch-title">开机自启动</div>
+        <div class="switch-desc">登录 Windows 后自动在后台待命</div>
+      </div>
+      <label class="switch"><input type="checkbox" id="cfgAutoStart"><span></span></label>
+    </div>
+
+    <div class="switch-row">
+      <div class="switch-text">
+        <div class="switch-title">失去焦点时自动隐藏</div>
+        <div class="switch-desc" id="blurDesc">点击窗口外即收起，适合随手翻译</div>
+      </div>
+      <label class="switch"><input type="checkbox" id="cfgBlur"><span></span></label>
+    </div>
+
+    <div class="switch-row">
+      <div class="switch-text">
+        <div class="switch-title">记录翻译历史</div>
+        <div class="switch-desc">只存本机，最多 200 条；关闭时清空已有记录</div>
+      </div>
+      <label class="switch"><input type="checkbox" id="cfgHistory"><span></span></label>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="sect-title">存储位置</div>
+
+    <div class="field">
+      <label>数据存储位置<span class="hint-inline" id="dataDirHint">配置与历史记录</span></label>
+      <div class="path-row">
+        <div class="path-box" id="dataDirBox" data-tip=""><span id="dataDirText"></span></div>
+        <button class="mini" id="btnChangeDataDir" type="button">更改</button>
+      </div>
+      <div class="hint" id="dataDirNote"></div>
+    </div>
+
+    <div class="field">
+      <label>程序安装位置<span class="hint-inline">只能在安装时选择</span></label>
+      <div class="path-row">
+        <div class="path-box" id="installDirBox" data-tip=""><span id="installDirText"></span></div>
+      </div>
+    </div>
+
+    <!-- 安装时已经建过快捷方式。留这个入口是为了误删之后能自己补回来，
+         不用为一个小图标重装一遍 -->
+    <div class="switch-row">
+      <div class="switch-text">
+        <div class="switch-title">桌面快捷方式</div>
+        <div class="switch-desc" id="lnkDesc">误删了图标可以在这里重建</div>
+      </div>
+      <button class="mini" id="btnCreateLnk" type="button">创建</button>
+    </div>
+  </div>
+
+  <div class="sheet-foot">
+    <button class="btn ghost test" id="btnTest">测试</button>
+    <button class="btn ghost" id="btnSheetCancel">取消</button>
+    <button class="btn primary" id="btnSave">保存</button>
+  </div></div>
+
+<!-- 翻译历史面板 -->
+<div class="sheet" id="hist">
+  <div class="hist-head">
+    <span class="hist-title">翻译历史</span>
+    <span class="hist-count" id="histCount"></span>
+    <button class="hist-clear" id="btnHistClear" type="button">清空</button>
+  </div>
+  <div class="hist-body" id="histBody"></div>
+  <div class="sheet-foot">
+    <button class="btn ghost" id="btnHistClose">关闭</button>
+  </div>
+</div>
+
+  <div class="msg" id="msg">
+    <span class="msg-icon" id="msgIcon"></span>
+    <span class="msg-text" id="msgText"></span>
+    <button class="msg-close" id="msgClose" title="关闭提示">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+        <path d="M18 6 6 18M6 6l12 12"/>
+      </svg>
+    </button>
+  </div>
+
+<div class="tip" id="tip"></div>
+
+<!-- 八向缩放热区 -->
+<div class="rz rz-b"  data-edge="BOTTOM"></div>
+<div class="rz rz-l"  data-edge="LEFT"></div>
+<div class="rz rz-r"  data-edge="RIGHT"></div>
+<div class="rz rz-bl" data-edge="BOTTOMLEFT"></div>
+<div class="rz rz-br" data-edge="BOTTOMRIGHT"></div>
+
+<script>
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+
+const input        = $("input");
+const result       = $("result");
+const resultText   = $("resultText");
+const msg          = $("msg");
+const selSrc       = $("selSrc");
+const selTgt       = $("selTgt");
+const btnTranslate = $("btnTranslate");
+const btnCopy      = $("btnCopy");
+const btnPin       = $("btnPin");
+const sheet        = $("sheet");
+
+const cfgKey    = $("cfgKey");
+const hkBox     = $("hkBox");
+const hkHint    = $("hkHint");
+const cfgAutoStart = $("cfgAutoStart");
+const cfgBlur   = $("cfgBlur");
+const cfgHistory = $("cfgHistory");
+
+const histPanel = $("hist");
+const histBody  = $("histBody");
+
+// ==================== 语言表 ====================
+// c: 语言代码
+// name: 界面显示用的中文名称（所有下拉框、提示都用它）
+// en: 传给模型的英文名，只用于拼提示词，不显示给用户
+const LANGS = [
+  { c: "zh",    name: "中文（简体）",  en: "Chinese (Simplified)" },
+  { c: "zh-TW", name: "中文（繁体）",  en: "Chinese (Traditional)" },
+  { c: "en",    name: "英语",         en: "English" },
+  { c: "ja",    name: "日语",         en: "Japanese" },
+  { c: "ko",    name: "韩语",         en: "Korean" },
+  { c: "fr",    name: "法语",         en: "French" },
+  { c: "de",    name: "德语",         en: "German" },
+  { c: "es",    name: "西班牙语",      en: "Spanish" },
+  { c: "ru",    name: "俄语",         en: "Russian" },
+  { c: "pt",    name: "葡萄牙语",      en: "Portuguese" },
+  { c: "it",    name: "意大利语",      en: "Italian" },
+  { c: "ar",    name: "阿拉伯语",      en: "Arabic" },
+  { c: "th",    name: "泰语",         en: "Thai" },
+  { c: "vi",    name: "越南语",        en: "Vietnamese" },
+  { c: "id",    name: "印尼语",        en: "Indonesian" },
+  { c: "ms",    name: "马来语",        en: "Malay" },
+  { c: "tr",    name: "土耳其语",      en: "Turkish" },
+  { c: "nl",    name: "荷兰语",        en: "Dutch" },
+  { c: "pl",    name: "波兰语",        en: "Polish" },
+  { c: "hi",    name: "印地语",        en: "Hindi" },
+  { c: "uk",    name: "乌克兰语",      en: "Ukrainian" },
+  { c: "fa",    name: "波斯语",        en: "Persian" },
+  { c: "he",    name: "希伯来语",      en: "Hebrew" },
+  { c: "sv",    name: "瑞典语",        en: "Swedish" },
+  { c: "el",    name: "希腊语",        en: "Greek" },
+  { c: "ro",    name: "罗马尼亚语",    en: "Romanian" },
+];
+
+const AUTO = { c: "auto", name: "自动检测", en: "" };
+
+function langByCode(code) {
+  if (!code || code === "auto") return AUTO;
+  return LANGS.find((l) => l.c === code) || LANGS[0];
+}
+
+// ==================== 与宿主通信 ====================
+const webview = window.chrome && window.chrome.webview ? window.chrome.webview : null;
+
+function send(data) {
+  if (webview) webview.postMessage(data);
+}
+
+if (webview) webview.addEventListener("message", (e) => handleMessage(e.data));
+
+// ==================== 语言检测（仅用于界面显示） ====================
+// 真正的翻译由模型完成，这里只是给用户一个"识别到什么语言"的提示。
+const SCRIPT_TESTS = [
+  { re: /[\u3040-\u309f\u30a0-\u30ff]/, code: "ja" },   // 假名
+  { re: /[\uac00-\ud7af\u1100-\u11ff]/, code: "ko" },   // 谚文
+  { re: /[\ufb50-\ufdff\ufe70-\ufeff]/, code: "ar" },   // 阿拉伯（表现形式）
+  { re: /[\u0590-\u05ff]/, code: "he" },                // 希伯来
+  { re: /[\u0400-\u04ff]/, code: "ru" },                // 西里尔
+  { re: /[\u0600-\u06ff]/, code: "ar" },                // 阿拉伯
+  { re: /[\u0e00-\u0e7f]/, code: "th" },                // 泰
+  { re: /[\u0900-\u097f]/, code: "hi" },                // 天城文
+  { re: /[\u0370-\u03ff]/, code: "el" },                // 希腊
+  { re: /[\u4e00-\u9fff\uf900-\ufaff]/, code: "zh" },   // 汉字
+];
+
+const LATIN_HINTS = {
+  en: ["the", "and", "you", "is", "are", "to", "of", "that", "this", "with", "for"],
+  fr: ["le", "la", "les", "des", "une", "est", "vous", "pour", "avec", "dans", "que"],
+  de: ["der", "die", "das", "und", "ist", "nicht", "mit", "sich", "auf", "ein", "ich"],
+  es: ["el", "la", "los", "que", "una", "para", "con", "por", "como", "pero"],
+  pt: ["os", "uma", "não", "para", "com", "por", "como", "mais", "você", "isso"],
+  it: ["il", "lo", "che", "una", "per", "con", "non", "sono", "come", "più"],
+  nl: ["het", "een", "niet", "van", "voor", "met", "dat", "zijn", "maar"],
+  pl: ["nie", "jest", "się", "oraz", "które", "dla", "jak", "ale"],
+  tr: ["bir", "ve", "bu", "için", "ile", "değil", "olarak", "daha", "gibi"],
+  id: ["yang", "dan", "untuk", "dengan", "tidak", "dari", "ini", "adalah"],
+  ms: ["yang", "dan", "untuk", "dengan", "tidak", "dari", "ini", "ialah"],
+  vi: ["của", "và", "không", "được", "một", "những", "cho", "với", "này"],
+  sv: ["och", "att", "det", "som", "för", "med", "inte", "är"],
+  ro: ["și", "este", "care", "pentru", "nu", "cu", "din", "sunt"],
+};
+
+function detectLang(text) {
+  if (!text) return null;
+  const s = text.trim();
+  if (!s) return null;
+
+  const hasKana = /[\u3040-\u30ff]/.test(s);
+  for (const t of SCRIPT_TESTS) {
+    if (!t.re.test(s)) continue;
+    // 同时有汉字和假名 → 日语
+    if (t.code === "zh" && hasKana) return "ja";
+    return t.code;
+  }
+  if (hasKana) return "ja";
+
+  const words = s.toLowerCase().match(/[a-zà-öø-ÿ]+/gi) || [];
+  if (words.length === 0) return null;
+
+  let best = null, bestScore = 0;
+  for (const [code, hints] of Object.entries(LATIN_HINTS)) {
+    let score = 0;
+    for (const w of words) if (hints.includes(w)) score++;
+    if (score > bestScore) { bestScore = score; best = code; }
+  }
+
+  if (bestScore >= Math.max(1, Math.round(words.length * 0.12))) return best;
+  return words.length <= 2 ? null : "en";
+}
+
+// ==================== 语言下拉 ====================
+let cfgState = {};
+let detectedCode = null;
+
+function fillLangSelects() {
+  selSrc.innerHTML = [AUTO, ...LANGS]
+    .map((l) => `<option value="${l.c}">${l.name}</option>`)
+    .join("");
+  selTgt.innerHTML = LANGS
+    .map((l) => `<option value="${l.c}">${l.name}</option>`)
+    .join("");
+}
+
+function applyLangSelection() {
+  selSrc.value = cfgState.srcLang || "auto";
+  selTgt.value = cfgState.tgtLang || "en";
+
+  // 源和目标相同时换一个，避免无意义请求
+  if (selSrc.value === selTgt.value && selSrc.value !== "auto") {
+    const alt = selTgt.value === "zh" ? "en" : "zh";
+    selTgt.value = alt;
+    cfgState.tgtLang = alt;
+  }
+
+  refreshAutoLabel();
+}
+
+/** 自动检测时把识别结果显示在下拉框上，不额外占位置 */
+function refreshAutoLabel() {
+  if (!selSrc) return;
+  const autoOpt = selSrc.querySelector('option[value="auto"]');
+  if (!autoOpt) return;
+
+  if (selSrc.value !== "auto") {
+    autoOpt.textContent = AUTO.name;
+    return;
+  }
+
+  const text = input.value.trim();
+  const code = text ? detectLang(text) : null;
+  detectedCode = code;
+  autoOpt.textContent = code ? "自动 · " + langByCode(code).name : AUTO.name;
+}
+
+function currentTargetLang() { return langByCode(selTgt.value); }
+
+function currentSourceLang() {
+  const v = selSrc.value;
+  if (v === "auto") return null;
+  return langByCode(v);
+}
+
+// ==================== 输入处理 ====================
+let textTimer = null;
+input.addEventListener("input", () => {
+  clearTimeout(textTimer);
+  textTimer = setTimeout(refreshAutoLabel, 140);
+});
+
+// ==================== 翻译 ====================
+let seq = 0;
+let inflight = null;
+let busy = false;
+
+// 按钮的常态内容。抽成常量是因为 setBusy 会用 innerHTML 重建它，
+// 之前两处各写一份 "Ctrl ↵"，改一处就会不一致。
+const BTN_TRANSLATE_HTML =
+  '翻译 <span class="keys"><kbd>Ctrl</kbd><span class="sep">+</span><kbd>Enter</kbd></span>';
+
+function setBusy(on) {
+  busy = on;
+  btnTranslate.disabled = on;
+  btnTranslate.innerHTML = on
+    ? '<span class="spinner"></span>翻译中…'
+    : BTN_TRANSLATE_HTML;
+}
+
+// 图标：不同级别用不同图形，扫一眼就能分辨
+const MSG_ICONS = {
+  error: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/></svg>',
+  warn:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 4.3 2.5 18a2 2 0 0 0 1.7 3h15.6a2 2 0 0 0 1.7-3L13.7 4.3a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17v.5"/></svg>',
+  info:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.5"/></svg>',
+  ok:    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>',
+};
+
+let msgTimer = null;
+
+/**
+ * 显示一条提示。
+ * @param {string} text 提示文字
+ * @param {string} kind error | warn | info | ok
+ * @param {number} [ms] 自动消失时间；0 表示不自动消失
+ */
+function showMsg(text, kind, ms) {
+  clearTimeout(msgTimer);
+
+  const level = kind || "error";
+  msg.className = "msg show " + level;
+  $("msgText").textContent = text;
+  $("msgIcon").innerHTML = MSG_ICONS[level] || MSG_ICONS.error;
+
+  // 错误给足阅读时间，普通信息短一些
+  const auto = ms === undefined
+    ? (level === "error" ? 9000 : level === "warn" ? 7000 : 4500)
+    : ms;
+
+  if (auto > 0) {
+    msgTimer = setTimeout(() => hideMsg(), auto);
+  }
+}
+
+function hideMsg() {
+  clearTimeout(msgTimer);
+  if (!msg.classList.contains("show")) return;
+
+  msg.classList.add("out");
+  setTimeout(() => { msg.className = "msg"; }, 220);
+}
+
+function doTranslate() {
+  const text = input.value.trim();
+
+  // 静默返回会让用户以为按钮坏了，必须说清原因
+  if (!text) {
+    showMsg("请先输入要翻译的文字", "warn");
+    input.focus();
+    return;
+  }
+
+  if (busy) {
+    showMsg("正在翻译中，请稍候", "info", 2500);
+    return;
+  }
+
+  const src = currentSourceLang();
+  const tgt = currentTargetLang();
+
+  if (src && src.c === tgt.c) {
+    showMsg("源语言和目标语言相同，请换一个目标语言", "warn");
+    return;
+  }
+
+  hideMsg();
+  setBusy(true);
+
+  const id = String(++seq);
+  inflight = id;
+  send({
+    type: "translate",
+    id,
+    text,
+    source: src ? src.en : null,
+    target: tgt.en,
+    // 语言代码只用于历史记录的显示；提示词里用的仍是英文全名
+    srcCode: src ? src.c : "auto",
+    tgtCode: tgt.c,
+  });
+}
+
+function onResult(id, text) {
+  if (id !== inflight) return;
+  inflight = null;
+  setBusy(false);
+
+  resultText.textContent = text;
+  result.classList.add("has");
+  result.scrollTop = 0;
+
+  // 译文淡入：翻译完直接"啪"地出现，会让眼睛跟丢；
+  // 150ms 的轻微淡入能让人注意到"结果变了"
+  resultText.classList.remove("fresh");
+  void resultText.offsetWidth;   // 强制重排，确保动画能重播
+  resultText.classList.add("fresh");
+}
+
+function onError(id, message) {
+  if (id && id !== inflight) return;
+  inflight = null;
+  setBusy(false);
+  showMsg(message || "翻译失败");
+}
+
+// ==================== 复制 ====================
+const ICON_COPY  = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+const ICON_CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
+
+async function copyResult() {
+  const text = resultText.textContent;
+  if (!text) {
+    showMsg("还没有译文可以复制", "warn", 3000);
+    return;
+  }
+
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.cssText = "position:fixed;left:-9999px;top:0";
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    document.body.removeChild(ta);
+  }
+
+  btnCopy.innerHTML = ICON_CHECK;
+  showMsg("已复制到剪贴板", "ok", 2000);
+  setTimeout(() => { btnCopy.innerHTML = ICON_COPY; }, 1400);
+}
+
+// ==================== 清空 ====================
+function clearAll() {
+  input.value = "";
+  resultText.textContent = "";
+  result.classList.remove("has");
+  hideMsg();
+  detectedCode = null;
+  refreshAutoLabel();
+  input.focus();
+}
+
+// ==================== 翻译历史 ====================
+let histItems = [];
+let histOpen = false;
+let histSeq = 0;
+
+/**
+ * 时间的相对显示。历史记录的价值一半在"什么时候翻的"，
+ * 全用完整日期既占位置又难扫，所以近两天用"今天/昨天"。
+ */
+function fmtTime(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return "";
+
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  const hm = pad(d.getHours()) + ":" + pad(d.getMinutes());
+
+  const dayStart = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diffDays = Math.round((dayStart(now) - dayStart(d)) / 86400000);
+
+  if (diffDays === 0) return "今天 " + hm;
+  if (diffDays === 1) return "昨天 " + hm;
+  if (diffDays < 7) return diffDays + " 天前";
+  if (d.getFullYear() === now.getFullYear())
+    return pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + hm;
+  return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+}
+
+function openHistory() {
+  if (histOpen) return;
+  histOpen = true;
+
+  // 打开就立刻拉一次：面板是覆盖式，先显示上次的内容再刷新，
+  // 会有一次可见的跳变，不如直接等数据。
+  histBody.innerHTML = '<div class="hist-empty"><div class="hist-empty-main">加载中…</div></div>';
+  histPanel.classList.add("open");
+  $("btnHistory").classList.add("active");
+  $("btnHistory").dataset.tip = "关闭历史";
+
+  const id = String(++histSeq);
+  send({ type: "history", id, op: "list" });
+}
+
+function closeHistory() {
+  if (!histOpen) return;
+  histOpen = false;
+  histPanel.classList.remove("open");
+  $("btnHistory").classList.remove("active");
+  $("btnHistory").dataset.tip = "翻译历史";
+  input.focus();
+}
+
+function renderHistory(items) {
+  histItems = Array.isArray(items) ? items : [];
+
+  $("histCount").textContent = histItems.length
+    ? histItems.length + " 条"
+    : "";
+
+  $("btnHistClear").disabled = histItems.length === 0;
+
+  if (!histItems.length) {
+    histBody.innerHTML = `
+      <div class="hist-empty">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+             stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3 4v4.5h4.5"/>
+          <path d="M12 7.8V12l3 1.8"/>
+        </svg>
+        <div class="hist-empty-main">还没有记录</div>
+        <div class="hist-empty-sub">翻译过的内容会出现在这里，点一下就填回编辑区</div>
+      </div>`;
+    return;
+  }
+
+  const frag = document.createDocumentFragment();
+
+  histItems.forEach((it) => {
+    const el = document.createElement("div");
+    el.className = "hist-item";
+    el.dataset.id = it.id;
+    el.dataset.tip = "点击填回编辑区";
+
+    const src = langByCode(it.src);
+    const tgt = langByCode(it.tgt);
+
+    const meta = document.createElement("div");
+    meta.className = "hist-meta";
+
+    const lang = document.createElement("span");
+    lang.className = "hist-lang";
+    // 源语言是自动检测时，标成"自动"，别写成具体语种——
+    // 当时的检测结果并没有存下来，写死成中文会误导
+    lang.textContent = (src.c === "auto" ? "自动" : src.name) + " → " + tgt.name;
+
+    const time = document.createElement("span");
+    time.className = "hist-time";
+    time.textContent = fmtTime(it.time);
+
+    meta.appendChild(lang);
+    meta.appendChild(time);
+
+    const srcEl = document.createElement("div");
+    srcEl.className = "hist-src";
+    srcEl.textContent = (it.text || "").replace(/\s+/g, " ").trim();
+
+    const tgtEl = document.createElement("div");
+    tgtEl.className = "hist-tgt";
+    tgtEl.textContent = (it.result || "").replace(/\s+/g, " ").trim();
+
+    const del = document.createElement("button");
+    del.className = "hist-del";
+    del.type = "button";
+    del.textContent = "×";
+    del.dataset.tip = "删除这条";
+    del.addEventListener("click", (e) => {
+      e.stopPropagation();   // 别触发整块的"回填"
+      send({ type: "history", id: String(++histSeq), op: "delete", itemId: it.id });
+    });
+
+    el.appendChild(meta);
+    el.appendChild(srcEl);
+    el.appendChild(tgtEl);
+    el.appendChild(del);
+    frag.appendChild(el);
+  });
+
+  histBody.innerHTML = "";
+  histBody.appendChild(frag);
+}
+
+/** 把一条历史填回编辑区：原文、译文、当时的语言对，一次到位。 */
+function restoreHistory(id) {
+  const it = histItems.find((x) => x.id === id);
+  if (!it) return;
+
+  input.value = it.text || "";
+  resultText.textContent = it.result || "";
+  result.classList.toggle("has", !!(it.result || "").trim());
+  result.scrollTop = 0;
+
+  if (it.src) selSrc.value = it.src;
+  if (it.tgt) selTgt.value = it.tgt;
+  detectedCode = null;
+  refreshAutoLabel();
+
+  hideMsg();
+  closeHistory();
+  input.focus();
+}
+
+histBody.addEventListener("click", (e) => {
+  const item = e.target.closest(".hist-item");
+  if (!item) return;
+  restoreHistory(item.dataset.id);
+});
+
+$("btnHistory").addEventListener("click", () => {
+  if (histOpen) closeHistory();
+  else { if (sheet.classList.contains("open")) closeSheet(); openHistory(); }
+});
+$("btnHistClose").addEventListener("click", closeHistory);
+
+// 清空用"点两次确认"，不用 window.confirm：
+// WebView2 里的原生对话框样式和整个界面完全不搭，而且会阻塞消息循环。
+let clearArmTimer = null;
+
+$("btnHistClear").addEventListener("click", () => {
+  const btn = $("btnHistClear");
+  if (!histItems.length) return;
+
+  if (!btn.classList.contains("armed")) {
+    btn.classList.add("armed");
+    btn.textContent = "确认清空？";
+    clearArmTimer = setTimeout(() => {
+      btn.classList.remove("armed");
+      btn.textContent = "清空";
+    }, 4000);
+    return;
+  }
+
+  clearTimeout(clearArmTimer);
+  btn.classList.remove("armed");
+  btn.textContent = "清空";
+  send({ type: "history", id: String(++histSeq), op: "clear" });
+});
+
+// ==================== 设置面板 ====================
+let pendingHotkey = null;
+let recording = false;
+
+function openSheet() {
+  cfgKey.value = "";
+  cfgKey.type = "password";
+  $("btnEye").textContent = "显示";
+  pendingHotkey = null;
+  recording = false;
+
+  // 上次打开的识别结果不该留到这次
+  detected = null;
+  keyBlocked = null;
+  detecting = false;
+  detectSeq++;
+  resetConn();
+  refreshSaveButton();
+
+  const hkBroken = refreshHotkeyStatus();
+
+  sheet.classList.add("open");
+  $("btnSettings").classList.add("active");
+  $("btnSettings").dataset.tip = "关闭设置";
+  send({ type: "settings-open" });
+
+  // 快捷键有问题时，直接把用户带到那一块——否则提示藏在滚动区域下方，等于没提示
+  setTimeout(() => {
+    if (hkBroken) {
+      hkBox.scrollIntoView({ block: "center" });
+    } else {
+      cfgKey.focus();
+    }
+  }, 260);
+}
+
+function closeSheet() {
+  sheet.classList.remove("open");
+  $("btnSettings").classList.remove("active");
+  $("btnSettings").dataset.tip = "设置";
+  recording = false;
+  hkBox.classList.remove("recording");
+  setSaving(false);
+  send({ type: "settings-close" });
+}
+
+function applyConfig(c) {
+  if (!c) return;
+  cfgState = c;
+
+  btnPin.classList.toggle("active", !!c.alwaysOnTop);
+  syncTopMostHint();
+
+  const hasKey = !!c.hasApiKey;
+  cfgKey.placeholder = hasKey
+    ? (c.apiKeyHint || "已保存") + "（留空不改）"
+    : "粘贴 API Key，接口和模型会自动识别";
+  $("keyHint").textContent = hasKey ? "已保存，留空不改" : "仅存本机，加密保存";
+
+  // 还没配置过就给出明确的一步引导，别让用户对着空输入框发愣
+  $("needKey").style.display = hasKey ? "none" : "";
+
+  cfgAutoStart.checked = !!c.autoStart;
+  cfgBlur.checked = !!c.hideOnBlur;
+  cfgHistory.checked = c.saveHistory !== false;
+
+  applyPaths(c);
+
+  // 录音中或刚检测完时不要覆盖用户正在看的反馈
+  if (!recording && hkAvailable === null) {
+    refreshHotkeyStatus();
+  }
+
+  // 正在输入新 Key 时不要用已保存的配置把状态覆盖掉
+  if (!cfgKey.value.trim()) resetConn();
+
+  applyLangSelection();
+}
+
+function saveConfig() {
+  // 已检测到冲突就不让保存，避免存下一个根本不生效的热键
+  if (hkAvailable === false) {
+    hkHint.className = "hint warn";
+    hkHint.textContent = "✗ 这个组合不可用，请先换一个（可点上面的推荐）。";
+    hkBox.classList.add("bad");
+    return;
+  }
+  if ($("btnSave").disabled) return;
+
+  const payload = {};
+
+  const k = cfgKey.value.trim();
+  if (k) payload.apiKey = k;
+
+  if (pendingHotkey) payload.hotkey = pendingHotkey;
+
+  payload.autoStart  = cfgAutoStart.checked;
+  payload.hideOnBlur = cfgBlur.checked;
+  payload.saveHistory = cfgHistory.checked;
+
+  payload.srcLang = selSrc.value;
+  payload.tgtLang = selTgt.value;
+
+  // 换了 Key 时后端会先验证再落盘，所以这里不能立刻关面板：
+  // 等 save-result 回来，失败就把原因显示在原处，让用户当场改。
+  setSaving(true);
+  send({ type: "save-config", config: payload });
+  pendingHotkey = null;
+}
+
+function testApi() {
+  const btn = $("btnTest");
+  const key = cfgKey.value.trim();
+  const hasSavedKey = !!(cfgState && cfgState.hasApiKey);
+
+  if (!key && !hasSavedKey) {
+    showMsg("请先粘贴 API Key", "warn", 4000);
+    cfgKey.focus();
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = "测试中";
+  setConn("busy", "正在测试…", "会用当前的 Key 真翻一句，确认整条链路可用。");
+  send({ type: "test-api", id: "t", apiKey: key });
+}
+
+// ==================== 保存按钮的可用性 ====================
+// 两个互相独立的拦截条件（Key 不可用 / 快捷键被占用），
+// 谁先命中就用谁的说明当悬浮提示，避免出现"按钮灰了但不知道为什么"。
+let keyBlocked = null;
+let hotkeyBlocked = null;
+let saving = false;
+
+function refreshSaveButton() {
+  const btn = $("btnSave");
+  let reason = null;
+
+  if (saving) reason = "正在保存…";
+  else if (detecting) reason = "正在识别 API Key…";
+  else if (keyBlocked) reason = keyBlocked;
+  else if (hotkeyBlocked) reason = hotkeyBlocked;
+
+  btn.disabled = reason !== null;
+  btn.dataset.tip = reason || "保存设置";
+}
+
+/** 兼容原有调用点（快捷键检测） */
+function setSaveEnabled(enabled, reason) {
+  hotkeyBlocked = enabled ? null : (reason || "当前设置无法保存");
+  refreshSaveButton();
+}
+
+function setSaving(on) {
+  saving = on;
+  const btn = $("btnSave");
+  btn.textContent = on ? "保存中…" : "保存";
+  refreshSaveButton();
+}
+
+// ==================== 置顶 × 失焦隐藏 的关系说明 ====================
+// 这两个开关不是重叠，也不是互斥，但语义上会互相压缩：
+//   置顶的价值 = 「窗口不活动但仍然可见」
+//   失焦隐藏做的 = 消灭「不活动但仍可见」这个状态
+// 所以两个都开时，置顶只在「窗口显示期间」有意义，用户很难察觉它在起作用。
+// 直接禁掉其中一个太粗暴（"专注时置顶、切走就让开"是合理用法），
+// 所以在界面上把这个关系写清楚。
+function syncTopMostHint() {
+  const onTop = !!(cfgState && cfgState.alwaysOnTop);
+  const hideOnBlur = !!(cfgState && cfgState.hideOnBlur);
+
+  // 图钉的悬浮提示随状态变化
+  btnPin.dataset.tip = onTop
+    ? (hideOnBlur ? "已置顶（失焦隐藏开启，仅在窗口显示期间有效）" : "已置顶，点击取消")
+    : "窗口置顶";
+
+  // 失焦隐藏这一项的说明也随置顶状态调整
+  const desc = $("blurDesc");
+  if (!desc) return;
+  desc.textContent = hideOnBlur && onTop
+    ? "已开启；与置顶同时使用时，置顶仅在窗口显示期间有效"
+    : "点击窗口外即收起，适合随手翻译";
+}
+
+// ==================== 只凭 Key 自动识别服务商 ====================
+// 用户只填一个 Key，服务商、接口地址、模型全部由程序探测决定。
+// 这一块负责把探测结论翻成一句人话，并在失败时说清"下一步该做什么"：
+//   ok    → 已连接 X · 模型
+//   quota → Key 有效但没钱，充值即可
+//   fail  → Key 无效 / 网络不通 / 服务商不支持
+let detectTimer = null;
+let detectSeq = 0;
+let detecting = false;
+let detected = null;      // 识别成功的组合 { provider, model, url }
+
+/**
+ * 路径太长时从中间省略。
+ *
+ * 用 CSS 的 text-overflow 只能截尾部，而路径最有信息量的恰恰是
+ * 最后一级目录名；用 direction:rtl 来"从左边截"又会让标点顺序错乱
+ * （实测中文路径和反斜杠都会排错）。手工截最可控。
+ */
+function shortenPath(p, max) {
+  if (!p || p.length <= max) return p || "";
+  if (max <= 8) return p.slice(p.length - max);
+  const tail = Math.ceil(max * 0.58);
+  const head = Math.max(1, max - tail - 1);
+  return p.slice(0, head) + "…" + p.slice(p.length - tail);
+}
+
+/**
+ * 把路径写进框里，按容器实际宽度决定截到多少字符。
+ *
+ * 固定字符数不行：同样 46 个字符，中文名比英文宽一倍，窗口一缩就溢出。
+ * 这里先原样放进去量一次，超了才逐步缩短——绝大多数情况下
+ * 一次测量就结束，不会反复重排。
+ */
+function setPath(boxId, spanId, text) {
+  const box = $(boxId), span = $(spanId);
+  box.dataset.tip = text || "";
+  span.textContent = text || "（未知）";
+
+  if (!text || box.scrollWidth <= box.clientWidth + 1) return;
+
+  for (let max = text.length - 2; max > 12; max -= 2) {
+    span.textContent = shortenPath(text, max);
+    if (box.scrollWidth <= box.clientWidth + 1) return;
+  }
+}
+
+/**
+ * 存储位置：数据目录可改，安装目录只读。
+ */
+function applyPaths(c) {
+  setPath("dataDirBox", "dataDirText", c.dataDir || "");
+  setPath("installDirBox", "installDirText", c.installDir || "");
+
+  const note = $("dataDirNote");
+  note.className = "hint";
+  note.textContent = c.isDefaultDataDir
+    ? "默认位置。可改到别的盘，现有配置与历史会一起搬过去。"
+    : "已自定义（默认位置是 " + shortenPath(c.defaultDataDir || "", 26) + "）";
+}
+
+function changeDataDir() {
+  const btn = $("btnChangeDataDir");
+  btn.disabled = true;
+  btn.textContent = "…";
+  send({ type: "change-datadir" });
+}
+
+// 桌面快捷方式：安装时已建过，这里只负责"重建"。
+// 注意这是顶层语句，不能写进上面那个函数体——否则监听器要等到
+// 用户点过「更改」才注册，按钮点了没反应（自检真抓到过）。
+$("btnCreateLnk").addEventListener("click", () => {
+  const b = $("btnCreateLnk");
+  b.disabled = true;
+  b.textContent = "创建中…";
+  send({ type: "create-shortcut" });
+});
+
+/** C# 侧回执。成功失败都要把按钮恢复，否则会一直卡在"创建中…" */
+function handleShortcutResult(ok, message) {
+  const b = $("btnCreateLnk");
+  b.disabled = false;
+  b.textContent = ok ? "重新创建" : "重试";
+  $("lnkDesc").textContent = message;
+  showMsg(message, ok ? "ok" : "warn");
+}
+
+
+function setConn(state, main, sub) {
+  $("connBox").dataset.state = state;
+  $("connMain").textContent = main || "";
+  const subEl = $("connSub");
+  subEl.textContent = sub || "";
+  subEl.style.display = sub ? "" : "none";
+}
+
+/** 按已保存的配置还原状态框（打开面板、清空输入时用） */
+function resetConn() {
+  const c = cfgState || {};
+  if (!c.hasApiKey) {
+    setConn("idle", "粘贴 API Key 后自动识别服务商与模型", "不用填接口地址，也不用挑模型。");
+    return;
+  }
+  if (c.ready) {
+    const label = c.providerName ? c.providerName + " · " + c.model : c.model;
+    setConn("ok", "已连接 " + label, "直接翻译即可；换 Key 会自动重新识别。");
+  } else {
+    setConn("warn", "已保存 Key，但还没识别出可用的模型",
+            "点「测试」重新识别一次，或粘贴一个新的 Key。");
+  }
+}
+
+/** 输入变化：等用户停下来再发请求，避免边打字边探测 */
+function scheduleDetect() {
+  clearTimeout(detectTimer);
+  const k = cfgKey.value.trim();
+
+  if (!k) {
+    detecting = false;
+    keyBlocked = null;
+    resetConn();
+    refreshSaveButton();
+    return;
+  }
+
+  // 明显没输完的先不打扰
+  if (k.length < 12) {
+    detecting = false;
+    keyBlocked = null;
+    setConn("idle", "继续粘贴完整的 Key…", "");
+    refreshSaveButton();
+    return;
+  }
+
+  setConn("busy", "准备识别…", "");
+  detectTimer = setTimeout(() => detectKey(k), 450);
+}
+
+function detectKey(key) {
+  const seq = ++detectSeq;
+  detecting = true;
+  setConn("busy", "正在识别这个 Key 属于哪家服务商…",
+          "会依次问几家常见服务商，通常几秒出结果。");
+  refreshSaveButton();
+  send({ type: "detect-key", id: String(seq), apiKey: key });
+}
+
+function applyDetectResult(m) {
+  const id = m.id ? Number(m.id) : 0;
+
+  // 迟到的回包直接丢掉：用户可能已经改了 Key，
+  // 把旧结论盖到新输入上会让人以为新 Key 也被认可了
+  if (id && id !== detectSeq) return;
+
+  detecting = false;
+
+  if (m.state === "ok" || m.state === "quota") {
+    detected = { provider: m.provider, model: m.model, url: m.url };
+    setConn(m.state === "ok" ? "ok" : "warn", m.message, m.detail);
+    // 额度不足也允许保存：充值后不用再改配置
+    keyBlocked = null;
+
+    if (m.state === "ok") {
+      showMsg(m.message, "ok", 4000);
+    } else {
+      showMsg(m.message, "warn", 9000);
+    }
+  } else {
+    detected = null;
+    setConn("bad", m.message, m.detail);
+    keyBlocked = "这个 Key 不可用，换一个再保存";
+    showMsg(m.message, "error", 9000);
+  }
+
+  refreshSaveButton();
+}
+
+// ==================== 快捷键录制 ====================
+const MOD_KEYS = ["Control", "Alt", "Shift", "Meta"];
+
+const SPECIAL_KEYS = {
+  " ": "Space", "ArrowUp": "Up", "ArrowDown": "Down",
+  "ArrowLeft": "Left", "ArrowRight": "Right", "Escape": "Escape",
+  "Enter": "Enter", "Tab": "Tab", "Backspace": "Backspace",
+  "Delete": "Delete", "Insert": "Insert", "Home": "Home", "End": "End",
+  "PageUp": "PageUp", "PageDown": "PageDown",
+};
+
+function keyToName(e) {
+  const k = e.key;
+  if (SPECIAL_KEYS[k]) return SPECIAL_KEYS[k];
+  if (k.length === 1) return k.toUpperCase();
+  return k;
+}
+
+// 快捷键可用性状态：null=未检测 true/false=结果
+let hkAvailable = null;
+let hkCheckSeq = 0;
+
+const DEFAULT_HK_HINT = "点击后按下新组合键（需含修饰键）。";
+
+/** 保存按钮的可用性。禁用时把原因挂到 title 上，别让用户对着灰按钮猜。 */
+function setSaveEnabled(enabled, reason) {
+  const btn = $("btnSave");
+  btn.disabled = !enabled;
+  btn.dataset.tip = enabled ? "保存设置" : (reason || "当前设置无法保存");
+}
+
+/**
+ * 按当前配置把快捷键区域恢复到"未检测"状态。
+ * 但若配置本身有问题（注册失败 / 已被替换），必须把那个警告保留下来——
+ * 否则用户重新打开设置时，最该看到的信息反而被默认文案盖掉了。
+ * @returns {boolean} 热键是否存在问题
+ */
+function refreshHotkeyStatus() {
+  const c = cfgState || {};
+
+  hkAvailable = null;
+  hkBox.textContent = c.hotkey || "Ctrl+Alt+T";
+  hkBox.className = "hotkey";
+  hkHint.className = "hint";
+  hkHint.textContent = DEFAULT_HK_HINT;
+  $("hkSuggest").style.display = "none";
+  $("hkChips").innerHTML = "";
+  setSaveEnabled(true);
+
+  if (c.hotkeyReplacedFrom) {
+    hkBox.className = "hotkey warn";
+    hkHint.className = "hint warn";
+    hkHint.textContent = "⚠ 原来的 " + c.hotkeyReplacedFrom +
+      " 被其他程序占用，已自动改用 " + c.hotkey + "。";
+    return true;
+  }
+
+  if (c.hotkeyOk === false) {
+    hkBox.className = "hotkey bad";
+    hkHint.className = "hint warn";
+    hkHint.textContent = "⚠ 当前快捷键注册失败（" +
+      (c.hotkeyReason || "可能被其他程序占用") + "），建议重新录制一个。";
+    return true;
+  }
+
+  return false;
+}
+
+/** 把某个组合交给后端试注册，判断是否被占用 */
+function checkHotkey(combo) {
+  const id = String(++hkCheckSeq);
+  hkAvailable = null;
+
+  hkBox.className = "hotkey checking";
+  hkBox.textContent = combo;
+  hkHint.className = "hint";
+  hkHint.textContent = "正在检查是否被占用…";
+  $("hkSuggest").style.display = "none";
+  setSaveEnabled(false, "正在检查快捷键是否可用…");
+
+  send({ type: "test-hotkey", id, combo });
+}
+
+function applyHotkeyTestResult(m) {
+  const combo = m.combo || "";
+  const ok = !!m.available;
+
+  hkAvailable = ok;
+  hkBox.className = "hotkey " + (ok ? "ok" : "bad");
+  hkBox.textContent = combo;
+
+  if (ok) {
+    hkHint.className = "hint ok";
+    hkHint.textContent = "✓ 可用。点击「保存」后生效。";
+    $("hkSuggest").style.display = "none";
+    $("hkChips").innerHTML = "";
+    setSaveEnabled(true);
+    return;
+  }
+
+  hkHint.className = "hint warn";
+  hkHint.textContent = "✗ " + (m.reason || "这个组合不可用") + "，请换一个。";
+
+  // 后端会顺手找出真正能用的组合，给成可点的推荐
+  const chips = $("hkChips");
+  chips.innerHTML = "";
+
+  const list = Array.isArray(m.suggestions) && m.suggestions.length
+    ? m.suggestions
+    : (m.suggestion ? [m.suggestion] : []);
+
+  list.forEach((combo, i) => {
+    const btn = document.createElement("button");
+    btn.className = "hk-chip" + (i === 0 ? " first" : "");
+    btn.textContent = combo;
+    btn.dataset.tip = "改用 " + combo;
+    btn.addEventListener("click", () => {
+      pendingHotkey = combo;
+      checkHotkey(combo);
+    });
+    chips.appendChild(btn);
+  });
+
+  $("hkSuggest").style.display = list.length ? "" : "none";
+  setSaveEnabled(false, "快捷键不可用，请先换一个再保存");
+}
+
+hkBox.addEventListener("click", () => {
+  recording = true;
+  hkBox.className = "hotkey recording";
+  hkBox.textContent = "请按下组合键…";
+  hkHint.className = "hint";
+  hkHint.textContent = "按下 Esc 可取消录制。";
+  $("hkSuggest").style.display = "none";
+  setSaveEnabled(true);
+});
+
+document.addEventListener("keydown", (e) => {
+  if (recording) {
+    e.preventDefault();
+    e.stopPropagation();
+
+    if (e.key === "Escape") {
+      recording = false;
+      refreshHotkeyStatus();
+      return;
+    }
+
+    const mods = [];
+    if (e.ctrlKey)  mods.push("Ctrl");
+    if (e.altKey)   mods.push("Alt");
+    if (e.shiftKey) mods.push("Shift");
+    if (e.metaKey)  mods.push("Win");
+
+    // 还只按着修饰键，提示当前进度
+    if (MOD_KEYS.includes(e.key)) {
+      hkBox.textContent = mods.length ? mods.join(" + ") + " + …" : "请按组合键…";
+      return;
+    }
+
+    if (mods.length === 0) {
+      hkBox.className = "hotkey bad";
+      hkBox.textContent = "需要至少一个修饰键";
+      hkHint.className = "hint warn";
+      hkHint.textContent = "请按住 Ctrl / Alt / Shift / Win 再按一个键。";
+      return;
+    }
+
+    const combo = mods.concat(keyToName(e)).join("+");
+    pendingHotkey = combo;
+    recording = false;
+
+    // 录制完成立刻检查冲突，而不是等到保存后才失效
+    checkHotkey(combo);
+    return;
+  }
+
+  if (e.key === "Escape") {
+    if (sheet.classList.contains("open")) closeSheet();
+    else send({ type: "hide" });
+  }
+});
+
+// Ctrl+Enter 在窗口任意位置都能翻译。
+// 之前只在 textarea 上监听，但按钮上一直写着这个快捷键——焦点在结果区、
+// 标题栏按钮或刚打开窗口时按下去毫无反应，提示和行为对不上。
+document.addEventListener("keydown", (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.key !== "Enter") return;
+
+  // 正在录制快捷键时，这个组合应归录制流程处理
+  if (recording) return;
+
+  // 设置面板打开时不触发翻译：翻译按钮此时被面板盖住，
+  // 按下去会产生"看不见的翻译"，让人莫名其妙
+  if (sheet.classList.contains("open")) return;
+
+  e.preventDefault();
+  doTranslate();
+});
+
+// ==================== 宿主消息 ====================
+function handleMessage(m) {
+  if (!m || typeof m !== "object") return;
+
+  switch (m.type) {
+    case "config":
+      applyConfig(m.config);
+      break;
+
+    case "result":
+      onResult(m.id, m.text);
+      break;
+
+    case "error":
+      onError(m.id, m.message);
+      break;
+
+    case "hotkey-test":
+      applyHotkeyTestResult(m);
+      break;
+
+    case "shortcutResult":
+      handleShortcutResult(!!m.ok, m.message || "");
+      break;
+
+    case "test-result": {
+      const btn = $("btnTest");
+      btn.disabled = false;
+      btn.textContent = "测试";
+
+      if (m.ok) {
+        setConn("ok", "测试通过", m.message || "");
+        showMsg(m.message || "测试通过", "ok", 6000);
+      } else {
+        setConn("bad", "测试没通过", m.message || "");
+        showMsg(m.message || "测试没通过", "error", 12000);
+      }
+      break;
+    }
+
+    case "detect-result":
+      applyDetectResult(m);
+      break;
+
+    case "save-busy":
+      setConn("busy", m.message || "正在保存…", "");
+      break;
+
+    case "save-result":
+      setSaving(false);
+      if (!m.ok) {
+        // 面板不关：Key 还在输入框里，用户能立刻改
+        setConn("bad", m.message || "保存失败", m.detail || "");
+        showMsg(m.message || "保存失败", "error", 12000);
+      } else {
+        closeSheet();
+        // 额度不足这类"能保存但翻译会失败"的情况，用警告色说清楚，
+        // 不能只弹一句"已保存"让人以为万事大吉
+        showMsg(m.warning || m.message || "已保存",
+                m.warning ? "warn" : "ok",
+                m.warning ? 10000 : 4000);
+      }
+      break;
+
+    case "history":
+      // 只有面板开着时才需要重绘；关着的时候省掉这次 DOM 操作
+      if (histOpen) renderHistory(m.items);
+      break;
+
+    case "datadir-result": {
+      const btn = $("btnChangeDataDir");
+      btn.disabled = false;
+      btn.textContent = "更改";
+
+      if (m.canceled) break;      // 用户自己取消了，不该弹提示
+
+      if (m.ok) {
+        setPath("dataDirBox", "dataDirText", m.path || "");
+        showMsg("数据已迁移到新位置", "ok", 5000);
+      } else {
+        showMsg("没能更改位置：" + (m.message || "未知原因"), "error", 10000);
+      }
+      break;
+    }
+
+    case "open-settings":
+      openSheet();
+      break;
+
+    case "focus-input":
+      setTimeout(() => { input.focus(); input.select(); }, 30);
+      break;
+
+    case "resized":
+      break;
+
+    case "blur-reset":
+      if (busy) { inflight = null; setBusy(false); }
+      if (sheet.classList.contains("open")) closeSheet();
+      if (histOpen) closeHistory();
+      break;
+
+    case "debug-close-settings":
+      sheet.classList.remove("open");
+      break;
+  }
+}
+
+// ==================== 悬浮提示 ====================
+// 用事件委托处理，动态创建的按钮（如快捷键推荐 chip）也能自动生效。
+const tipEl = $("tip");
+let tipTimer = null;
+let tipTarget = null;
+
+let tipWatch = null;
+
+function hideTip() {
+  clearTimeout(tipTimer);
+  clearInterval(tipWatch);
+  tipWatch = null;
+  tipEl.classList.remove("show");
+  tipTarget = null;
+}
+
+function positionTip(el) {
+  const r = el.getBoundingClientRect();
+  const tr = tipEl.getBoundingClientRect();
+  const pad = 6;
+
+  // 默认放在元素下方居中
+  let left = r.left + r.width / 2 - tr.width / 2;
+  let top = r.bottom + 7;
+
+  // 不让它跑出窗口
+  left = Math.max(pad, Math.min(left, innerWidth - tr.width - pad));
+
+  // 下方空间不够就翻到上方
+  if (top + tr.height > innerHeight - pad) {
+    top = r.top - tr.height - 7;
+  }
+  // 上方也不够就贴在窗口内
+  top = Math.max(pad, top);
+
+  tipEl.style.left = Math.round(left) + "px";
+  tipEl.style.top = Math.round(top) + "px";
+}
+
+function showTip(el) {
+  const text = el.dataset.tip;
+  if (!text) return;
+
+  tipEl.textContent = text;
+  // 先放上去量尺寸，再定位，避免闪一下
+  tipEl.style.left = "-9999px";
+  tipEl.style.top = "0";
+  tipEl.classList.add("show");
+  positionTip(el);
+
+  // 兜底巡检：鼠标被程序直接"瞬移"走时，浏览器不一定会补发 mouseout/mouseleave，
+  // 提示会卡在屏幕上。用 :hover 核对鼠标是否真的还在这个元素上。
+  clearInterval(tipWatch);
+  tipWatch = setInterval(() => {
+    if (!tipTarget || !tipTarget.matches(":hover")) hideTip();
+  }, 350);
+}
+
+/** 把原生的 title 搬成 data-tip，并立刻移除 title，避免再弹原生提示 */
+function adoptTip(el) {
+  if (!el) return;
+  const t = el.getAttribute("title");
+  if (t) {
+    el.dataset.tip = t;
+    el.removeAttribute("title");
+  }
+}
+
+document.addEventListener("mouseover", (e) => {
+  const el = e.target.closest("[title], [data-tip]");
+  if (!el || el === tipTarget) return;
+
+  adoptTip(el);
+  tipTarget = el;
+
+  clearTimeout(tipTimer);
+  // 300ms 延迟：比原生快很多，又不会划过时乱闪
+  tipTimer = setTimeout(() => showTip(el), 300);
+});
+
+document.addEventListener("mouseout", (e) => {
+  const el = e.target.closest("[title], [data-tip]");
+  if (!el) return;
+
+  // 在元素内部移动不算离开
+  if (e.relatedTarget && el.contains(e.relatedTarget)) return;
+  hideTip();
+});
+
+// 鼠标离开整个页面时也要收起。
+// 只靠 mouseout 不够：鼠标直接移出 WebView 区域时，浏览器不保证补发 mouseout，
+// 提示会卡在窗口里不消失（实测移出窗口后仍然停留）。
+document.addEventListener("mouseleave", hideTip);
+document.documentElement.addEventListener("mouseleave", hideTip);
+window.addEventListener("mouseout", (e) => {
+  // relatedTarget 为空 = 移出了文档
+  if (!e.relatedTarget) hideTip();
+});
+
+// 开始拖动窗口、按下鼠标、滚动时收起提示，免得挡着看
+document.addEventListener("mousedown", hideTip, true);
+window.addEventListener("blur", hideTip);
+document.addEventListener("scroll", hideTip, true);
+// 窗口尺寸变化后原坐标失效，直接收起
+window.addEventListener("resize", hideTip);
+
+// ==================== 事件绑定 ====================
+$("msgClose").addEventListener("click", hideMsg);
+
+btnTranslate.addEventListener("click", doTranslate);
+$("btnClear").addEventListener("click", clearAll);
+btnCopy.addEventListener("click", copyResult);
+// 齿轮按钮：设置已打开时再点它就是关闭（面板头部已去掉，这是主要的关闭入口）
+$("btnSettings").addEventListener("click", () => {
+  if (sheet.classList.contains("open")) closeSheet();
+  else openSheet();
+});
+$("btnHide").addEventListener("click", () => send({ type: "hide" }));
+btnPin.addEventListener("click", () => send({ type: "toggle-topmost" }));
+
+// 开关拨动时让说明文字立刻反映（不必等到保存），
+// 否则用户拨完看不到置顶关系的变化，会以为没生效
+
+// 粘贴/输入 Key 后自动识别；粘贴单独监听是因为部分输入法下 input
+// 事件会晚一拍，导致拿到的还是粘贴前的内容
+cfgKey.addEventListener("input", scheduleDetect);
+cfgKey.addEventListener("paste", () => setTimeout(scheduleDetect, 0));
+
+cfgBlur.addEventListener("change", () => {
+  if (!cfgState) return;
+  // 用一个临时副本，不动真实状态
+  const prev = cfgState.hideOnBlur;
+  cfgState.hideOnBlur = cfgBlur.checked;
+  syncTopMostHint();
+  cfgState.hideOnBlur = prev;
+});
+
+$("btnSheetCancel").addEventListener("click", closeSheet);
+$("btnChangeDataDir").addEventListener("click", changeDataDir);
+$("btnSave").addEventListener("click", saveConfig);
+$("btnTest").addEventListener("click", testApi);
+
+$("btnEye").addEventListener("click", () => {
+  const showing = cfgKey.type === "text";
+  cfgKey.type = showing ? "password" : "text";
+  $("btnEye").textContent = showing ? "显示" : "隐藏";
+  cfgKey.focus();
+});
+
+// 语言变化：记住选择
+function persistLangs() {
+  send({ type: "save-config", config: { srcLang: selSrc.value, tgtLang: selTgt.value } });
+}
+
+selSrc.addEventListener("change", () => {
+  refreshAutoLabel();
+  if (selSrc.value === selTgt.value && selSrc.value !== "auto") {
+    selTgt.value = selTgt.value === "zh" ? "en" : "zh";
+  }
+  persistLangs();
+});
+
+selTgt.addEventListener("change", () => {
+  if (selSrc.value === selTgt.value && selSrc.value !== "auto") {
+    selSrc.value = selSrc.value === "zh" ? "en" : "zh";
+    refreshAutoLabel();
+  }
+  persistLangs();
+});
+
+// 交换：自动检测时用识别结果作为新的源语言
+btnSwap.addEventListener("click", () => {
+  const oldSrc = selSrc.value;
+  const oldTgt = selTgt.value;
+
+  if (oldSrc === "auto") {
+    const code = detectedCode || detectLang(input.value) || "en";
+    selSrc.value = oldTgt;
+    selTgt.value = (code === oldTgt) ? (oldTgt === "zh" ? "en" : "zh") : code;
+  } else {
+    selSrc.value = oldTgt;
+    selTgt.value = oldSrc;
+  }
+
+  refreshAutoLabel();
+  persistLangs();
+});
+
+// 标题栏拖动（避开按钮）
+$("titlebar").addEventListener("mousedown", (e) => {
+  if (e.button !== 0) return;
+  if (e.target.closest("button")) return;
+  send({ type: "drag" });
+});
+
+// 边缘拖动缩放
+document.querySelectorAll(".rz").forEach((el) => {
+  el.addEventListener("mousedown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    send({ type: "resize-start", edge: el.dataset.edge });
+  });
+});
+
+// 双击结果区复制
+result.addEventListener("dblclick", () => {
+  if (result.classList.contains("has")) copyResult();
+});
+
+// 抑制默认右键菜单与拖拽
+document.addEventListener("contextmenu", (e) => {
+  if (!e.target.closest("textarea, input, .result-text")) e.preventDefault();
+});
+document.addEventListener("dragstart", (e) => e.preventDefault());
+
+// ==================== 启动 ====================
+
+// 一次性把所有 title 转成 data-tip。
+// 不这样做的话，没被悬停过的元素仍会弹出原生提示——而原生提示在 WebView2
+// 里触发位置不准（这正是用户反馈"只有指向右下角才出现"的来源）。
+document.querySelectorAll("[title]").forEach(adoptTip);
+
+fillLangSelects();
+refreshAutoLabel();
+send({ type: "ready" });
+</script>
+</body>
+</html>

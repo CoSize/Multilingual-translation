@@ -1,0 +1,1000 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>安装 · 多语言翻译</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { height: 100%; overflow: hidden; }
+
+/* 与主界面保持完全一致的 token。
+   两个窗口如果字体、灰度、圆角不一样，用户会觉得是两家做的。 */
+:root {
+  color-scheme: light;
+
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system,
+          "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC",
+          "Hiragino Sans GB", "Noto Sans SC", sans-serif;
+  --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace,
+               "SF Mono", monospace;
+
+  --ink:    #14161a;
+  --ink-2:  #3f444d;
+  --ink-3:  #67707d;
+  --ink-4:  #98a0ac;
+
+  --line:   #ebedf1;
+  --line-2: #d5d9e0;
+  --field:  #f5f6f8;
+
+  --blue:      #2b6ef6;
+  --blue-2:    #1f5cd6;
+  --blue-soft: #eef3ff;
+  --blue-line: #c9dafa;
+
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 10px;
+  --r-xl: 12px;
+
+  --sh-1: 0 1px 2px rgba(16,24,40,.05);
+  --sh-2: 0 1px 2px rgba(16,24,40,.06), 0 4px 12px -2px rgba(16,24,40,.08);
+  --sh-3: 0 8px 28px -6px rgba(16,24,40,.13), 0 2px 6px rgba(16,24,40,.05);
+
+  --fs-xs: 11.5px;
+  --fs-sm: 12.5px;
+  --fs-md: 13px;
+  --fs-lg: 14px;
+  --fs-xl: 15.5px;
+}
+
+body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  font-family: var(--font);
+  font-size: var(--fs-md);
+  color: var(--ink);
+  background: #fff;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  user-select: none;
+  cursor: default;
+}
+
+/* ==================== 标题栏 ==================== */
+.titlebar {
+  flex: 0 0 44px;
+  position: relative;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 10px 0 16px;
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+}
+.logo {
+  width: 22px; height: 22px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #2c6ff7, #5e5ce6);
+  display: flex; align-items: center; justify-content: center;
+  color: #fff;
+  flex: 0 0 auto;
+}
+.logo svg { width: 16px; height: 16px; }
+.app-name { font-size: var(--fs-lg); font-weight: 600; }
+.app-sub { font-size: var(--fs-xs); color: var(--ink-3); }
+
+.tb {
+  width: 30px; height: 30px;
+  border: 0; border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: background .12s, color .12s;
+  flex: 0 0 auto;
+}
+.tb:hover { background: #f2f3f6; color: var(--ink); }
+.tb.close:hover { background: #fee2e2; color: #ef4444; }
+.tb svg { width: 15px; height: 15px; }
+.tb:disabled { opacity: .35; cursor: default; }
+.tb:disabled:hover { background: transparent; color: var(--ink-3); }
+
+/* ==================== 步骤条 ==================== */
+.steps {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  padding: 12px 20px 0;
+}
+.step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+  white-space: nowrap;
+  transition: color .2s;
+}
+.step-dot {
+  width: 18px; height: 18px;
+  border-radius: 50%;
+  background: #e8eaee;
+  color: var(--ink-3);
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  display: flex; align-items: center; justify-content: center;
+  transition: background .2s, color .2s;
+  flex: 0 0 auto;
+}
+.step.active { color: var(--ink-2); font-weight: 600; }
+.step.active .step-dot { background: var(--blue); color: #fff; }
+.step.done .step-dot { background: #22c55e; color: #fff; }
+.step.done { color: var(--ink-3); }
+.step-line {
+  flex: 1;
+  height: 1px;
+  min-width: 12px;
+  margin: 0 8px;
+  background: #e7e9ee;
+}
+
+/* ==================== 页面容器 ==================== */
+.pages { flex: 1; min-height: 0; position: relative; }
+.page {
+  position: absolute;
+  inset: 0;
+  padding: 13px 20px 0;
+  display: flex;
+  flex-direction: column;
+  /* 7px：字号提到 11.5 之后，选项页比原来高 13px。
+     收 gap 和开关行的内边距把它补回来，保证一屏放得下不出现滚动条 */
+  gap: 7px;
+  overflow-y: auto;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(8px);
+  transition: opacity .2s, transform .2s, visibility .2s;
+}
+.page.active { opacity: 1; visibility: visible; transform: none; }
+
+.page-title { font-size: var(--fs-xl); font-weight: 700; color: var(--ink); }
+.page-desc { font-size: var(--fs-xs); line-height: 1.6; color: var(--ink-3); margin-top: -4px; }
+
+/* ==================== 表单 ==================== */
+.field { display: flex; flex-direction: column; gap: 5px; flex: 0 0 auto; }
+.field > label {
+  font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2);
+  display: flex; align-items: center; gap: 6px;
+}
+.hint-inline { font-size: var(--fs-xs); font-weight: 400; color: var(--ink-4); }
+
+.path-row { display: flex; gap: 7px; }
+.path-row input { flex: 1; min-width: 0; }
+
+input[type=text] {
+  height: 33px;
+  width: 100%;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  padding: 0 10px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--ink);
+  background: #fff;
+  outline: none;
+  user-select: text;
+  transition: border-color .15s, box-shadow .15s;
+}
+input[type=text]:hover { border-color: #c3c8d1; }
+input[type=text]:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(43,110,246,.1); }
+input[type=text].bad { border-color: #fca5a5; background: #fffafa; }
+input[type=text].bad:focus { border-color: #ef4444; box-shadow: 0 0 0 3px rgba(239,68,68,.1); }
+
+.mini {
+  height: 33px;
+  flex: 0 0 auto;
+  padding: 0 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  background: #f8f9fb;
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: background .13s, border-color .13s;
+}
+.mini:hover { background: #f1f3f6; border-color: #c3c8d1; }
+
+/* 路径校验结果 */
+.note {
+  display: none;
+  gap: 6px;
+  font-size: var(--fs-xs);
+  line-height: 1.55;
+  color: #9a5b06;
+  user-select: text;
+}
+.note.show { display: flex; }
+.note-icon { flex: 0 0 auto; width: 13px; height: 13px; margin-top: 1px; }
+.note-icon svg { width: 13px; height: 13px; display: block; }
+
+/* 开关行 */
+.switch-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: #fcfcfd;
+  flex: 0 0 auto;
+  transition: background .14s, border-color .14s;
+}
+.switch-row:hover { background: #fafbfd; border-color: #e3e6ec; }
+.switch-text { flex: 1; min-width: 0; }
+.switch-title { font-size: var(--fs-sm); font-weight: 600; color: var(--ink); }
+.switch-desc { font-size: var(--fs-xs); color: var(--ink-3); line-height: 1.5; margin-top: 1px; }
+
+.switch { position: relative; width: 36px; height: 20px; flex: 0 0 auto; cursor: pointer; }
+.switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+.switch span {
+  position: absolute; inset: 0;
+  background: #d8dce3;
+  border-radius: 20px;
+  transition: background .2s;
+}
+.switch span::after {
+  content: "";
+  position: absolute;
+  width: 16px; height: 16px;
+  left: 2px; top: 2px;
+  background: #fff;
+  border-radius: 50%;
+  box-shadow: 0 1px 2px rgba(0,0,0,.2);
+  transition: transform .2s;
+}
+.switch input:checked + span { background: var(--blue); }
+.switch input:checked + span::after { transform: translateX(16px); }
+
+/* 单行提示：比 .hint 轻，只用来给"不确定就保持默认"这类安慰性说明 */
+.hint-line {
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+  color: var(--ink-4);
+  padding-left: 1px;
+  flex: 0 0 auto;
+}
+
+/* 选项分组：给开关按语义分堆，否则四个开关连排像清单 */
+.opt-group { display: flex; flex-direction: column; gap: 6px; flex: 0 0 auto; }
+.opt-group-title {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--ink-3);
+  padding-left: 1px;
+}
+.opt-group .switch-row { margin: 0; }
+
+/* ==================== 提示块 ==================== */
+.notice {
+  display: flex;
+  gap: 9px;
+  padding: 10px 11px;
+  border-radius: var(--r-md);
+  background: #f4f8ff;
+  border: 1px solid #dbe7fb;
+  flex: 0 0 auto;
+}
+.notice-icon { flex: 0 0 auto; width: 15px; height: 15px; margin-top: 1px; color: #2563eb; }
+.notice-icon svg { width: 15px; height: 15px; display: block; }
+.notice-body { flex: 1; min-width: 0; }
+.notice-title { font-size: var(--fs-sm); font-weight: 700; color: #1b4bc4; margin-bottom: 2px; }
+.notice-text { font-size: var(--fs-xs); line-height: 1.6; color: #3a6699; user-select: text; }
+
+.notice.warn { background: #fffbeb; border-color: #fde68a; }
+.notice.warn .notice-icon { color: #d97706; }
+.notice.warn .notice-title { color: #b45309; }
+.notice.warn .notice-text { color: #a16207; }
+
+/* ==================== 摘要卡 ==================== */
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 13px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: #fbfcfd;
+  flex: 0 0 auto;
+}
+.sum-row { display: flex; gap: 10px; font-size: var(--fs-xs); line-height: 1.55; }
+.sum-k { flex: 0 0 74px; color: var(--ink-3); }
+.sum-v {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  word-break: break-all;
+  user-select: text;
+}
+.sum-v.plain { font-family: inherit; font-size: var(--fs-xs); }
+
+/* ==================== 安装进度 ==================== */
+.progress-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+  padding-bottom: 20px;
+}
+.progress-head { text-align: center; }
+.progress-title { font-size: var(--fs-xl); font-weight: 700; margin-bottom: 5px; }
+.progress-sub { font-size: var(--fs-xs); color: var(--ink-3); }
+
+.bar {
+  height: 5px;
+  border-radius: 3px;
+  background: #eceef2;
+  overflow: hidden;
+}
+.bar-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #3b7bfa, var(--blue));
+  transition: width .4s cubic-bezier(.32,.72,0,1);
+}
+
+.log {
+  flex: 0 0 auto;
+  max-height: 128px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 11px;
+  border-radius: var(--r-md);
+  background: #f8f9fb;
+  border: 1px solid var(--line);
+}
+.log-line {
+  font-size: var(--fs-xs);
+  line-height: 1.55;
+  color: var(--ink-3);
+  display: flex;
+  gap: 6px;
+  user-select: text;
+}
+.log-line::before {
+  content: "·";
+  color: #c8cdd6;
+  flex: 0 0 auto;
+}
+.log-line.ok::before { content: "✓"; color: #22c55e; }
+.log-line.err::before { content: "✕"; color: #ef4444; }
+
+/* ==================== 完成页 ==================== */
+.done-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  text-align: center;
+  padding-bottom: 16px;
+}
+.done-icon {
+  width: 52px; height: 52px;
+  border-radius: 50%;
+  background: #f0fdf4;
+  color: #22c55e;
+  display: flex; align-items: center; justify-content: center;
+}
+.done-icon svg { width: 28px; height: 28px; }
+.done-icon.fail { background: #fef2f2; color: #ef4444; }
+.done-title { font-size: 16.5px; font-weight: 700; }
+.done-text { font-size: var(--fs-xs); line-height: 1.7; color: var(--ink-3); max-width: 380px; }
+
+/* ==================== 底部按钮 ==================== */
+.foot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 13px 20px;
+  border-top: 1px solid var(--line);
+  background: #fcfcfd;
+}
+.foot .grow { flex: 1; }
+
+.btn {
+  height: 34px;
+  padding: 0 16px;
+  border: 0; border-radius: var(--r-md);
+  font-family: inherit; font-size: var(--fs-sm); font-weight: 600;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  transition: background .13s, transform .08s, box-shadow .13s, color .13s;
+  flex: 0 0 auto;
+}
+.btn:active { transform: translateY(1px); }
+.btn.primary {
+  min-width: 92px;
+  background: linear-gradient(180deg, #3d7bf7, var(--blue));
+  color: #fff;
+  box-shadow: 0 1px 2px rgba(16,24,40,.1), 0 1px 1px rgba(43,110,246,.12);
+  text-shadow: 0 1px 1px rgba(0,0,0,.06);
+}
+.btn.primary:hover {
+  background: linear-gradient(180deg, #3574f5, var(--blue-2));
+  box-shadow: 0 1px 2px rgba(16,24,40,.12), 0 3px 8px -2px rgba(43,110,246,.3);
+}
+.btn.primary:disabled {
+  background: #c8d6f5;
+  box-shadow: none; cursor: default; transform: none;
+  text-shadow: none;
+}
+.btn.ghost { background: transparent; color: var(--ink-3); font-weight: 500; }
+.btn.ghost:hover { background: #f2f3f6; color: var(--ink-2); }
+.btn.ghost:disabled { opacity: .45; cursor: default; background: transparent; }
+/* 上一步在第一步不出现，用 visibility 而不是 display：
+   display:none 会让右侧两个按钮左右横跳 */
+.btn.step-back { padding: 0 14px; visibility: hidden; }
+.btn.step-back.show { visibility: visible; }
+
+/* 安装中不允许关窗的提示 */
+.blocking { opacity: .4; pointer-events: none; }
+
+::-webkit-scrollbar { width: 9px; }
+::-webkit-scrollbar-thumb { background: #d2d7de; border-radius: 5px; border: 2px solid #fff; }
+::-webkit-scrollbar-thumb:hover { background: #bcc2cb; }
+::-webkit-scrollbar-track { background: transparent; }
+</style>
+</head>
+<body>
+
+<div class="titlebar" id="titlebar">
+  <span class="logo">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+         stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 8h12M12 5l4 3-4 3"/><path d="M20 16H8M12 13l-4 3 4 3"/>
+    </svg>
+  </span>
+  <span class="app-name">多语言翻译</span>
+  <span class="app-sub" id="appSub">安装</span>
+  <span class="grow" style="flex:1"></span>
+  <button class="tb close" id="btnClose" title="退出安装">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <path d="M18 6 6 18M6 6l12 12"/>
+    </svg>
+  </button>
+</div>
+
+<div class="steps" id="steps">
+  <div class="step active" data-step="0"><span class="step-dot">1</span>安装位置</div>
+  <span class="step-line"></span>
+  <div class="step" data-step="1"><span class="step-dot">2</span>数据位置</div>
+  <span class="step-line"></span>
+  <div class="step" data-step="2"><span class="step-dot">3</span>安装</div>
+  <span class="step-line"></span>
+  <div class="step" data-step="3"><span class="step-dot">4</span>完成</div>
+</div>
+
+<div class="pages">
+
+  <!-- ========== 第 1 步：安装位置 ========== -->
+  <!--
+    一页只问一件事。
+    之前把两个路径 + 四个开关全塞在第一屏，虽然一屏放得下，但打开的一瞬间
+    要同时做六个决定，反而让人不知道从哪下手。拆开之后每步只有一个焦点。
+  -->
+  <div class="page active" id="pageInstallDir">
+    <div class="page-title">装到哪里</div>
+    <div class="page-desc">
+      程序本体放在这个文件夹。装在用户目录下不需要管理员权限。
+    </div>
+
+    <div class="notice" id="reinstallNote" style="display:none">
+      <span class="notice-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.5"/>
+        </svg>
+      </span>
+      <div class="notice-body">
+        <div class="notice-title">检测到已安装</div>
+        <div class="notice-text">继续会覆盖现有的程序文件，你的 Key 和翻译记录不受影响。</div>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>安装位置</label>
+      <div class="path-row">
+        <input type="text" id="installDir" spellcheck="false" autocomplete="off">
+        <button class="mini" id="btnBrowseInstall" type="button">浏览…</button>
+      </div>
+      <div class="note" id="installNote">
+        <span class="note-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+               stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10.3 4.3 2.5 18a2 2 0 0 0 1.7 3h15.6a2 2 0 0 0 1.7-3L13.7 4.3a2 2 0 0 0-3.4 0z"/>
+            <path d="M12 9v4M12 17v.5"/>
+          </svg>
+        </span>
+        <span id="installNoteText"></span>
+      </div>
+    </div>
+
+    <div class="hint-line">
+      不确定就保持默认，装好之后也可以在设置里查看这个位置。
+    </div>
+  </div>
+
+  <!-- ========== 第 2 步：数据位置与选项 ========== -->
+  <div class="page" id="pageDataDir">
+    <div class="page-title">Key 和历史放在哪</div>
+    <div class="page-desc">
+      这是你填的 API Key 与翻译记录的存放目录，可以放到别的盘。
+    </div>
+
+    <div class="field">
+      <label>数据存储位置</label>
+      <div class="path-row">
+        <input type="text" id="dataDir" spellcheck="false" autocomplete="off">
+        <button class="mini" id="btnBrowseData" type="button">浏览…</button>
+      </div>
+      <div class="note" id="dataNote">
+        <span class="note-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+               stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10.3 4.3 2.5 18a2 2 0 0 0 1.7 3h15.6a2 2 0 0 0 1.7-3L13.7 4.3a2 2 0 0 0-3.4 0z"/>
+            <path d="M12 9v4M12 17v.5"/>
+          </svg>
+        </span>
+        <span id="dataNoteText"></span>
+      </div>
+    </div>
+
+    <div class="opt-group">
+      <div class="opt-group-title">快捷方式</div>
+      <div class="switch-row">
+        <div class="switch-text">
+          <div class="switch-title">创建桌面快捷方式</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="optDesktop" checked><span></span></label>
+      </div>
+
+      <div class="switch-row">
+        <div class="switch-text">
+          <div class="switch-title">创建开始菜单快捷方式</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="optStartMenu" checked><span></span></label>
+      </div>
+    </div>
+
+    <div class="opt-group">
+      <div class="opt-group-title">启动行为</div>
+      <div class="switch-row">
+        <div class="switch-text">
+          <div class="switch-title">开机自动启动</div>
+          <div class="switch-desc">登录 Windows 后在后台待命，按快捷键随时唤出</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="optAutoStart" checked><span></span></label>
+      </div>
+
+      <div class="switch-row">
+        <div class="switch-text">
+          <div class="switch-title">关闭向导后立即运行</div>
+          <div class="switch-desc">先关掉安装窗口，再打开翻译窗口</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="optLaunch" checked><span></span></label>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== 第 2 步：安装中 ========== -->
+  <div class="page" id="pageProgress">
+    <div class="progress-wrap">
+      <div class="progress-head">
+        <div class="progress-title" id="progTitle">正在安装…</div>
+        <div class="progress-sub" id="progSub">请稍候，不要关闭窗口</div>
+      </div>
+      <div class="bar"><div class="bar-fill" id="barFill"></div></div>
+      <div class="log" id="log"></div>
+    </div>
+  </div>
+
+  <!-- ========== 第 3 步：完成 ========== -->
+  <div class="page" id="pageDone">
+    <div class="done-wrap">
+      <div class="done-icon" id="doneIcon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"
+             stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20 6 9 17l-5-5"/>
+        </svg>
+      </div>
+      <div class="done-title" id="doneTitle">安装完成</div>
+      <div class="done-text" id="doneText">
+        按 <b>Ctrl + Alt + T</b> 可在任意界面唤出翻译窗口。<br>
+        首次启动会要求粘贴你自己的 API Key。
+      </div>
+
+      <div class="summary" id="doneSummary" style="width:100%;max-width:400px;text-align:left">
+        <div class="sum-row">
+          <span class="sum-k">程序位置</span>
+          <span class="sum-v" id="sumInstall"></span>
+        </div>
+        <div class="sum-row">
+          <span class="sum-k">数据位置</span>
+          <span class="sum-v" id="sumData"></span>
+        </div>
+        <div class="sum-row">
+          <span class="sum-k">快捷键</span>
+          <span class="sum-v plain">Ctrl + Alt + T</span>
+        </div>
+      </div>
+
+      <div class="notice warn" id="failNote" style="display:none;width:100%;max-width:400px;text-align:left">
+        <span class="notice-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+               stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10.3 4.3 2.5 18a2 2 0 0 0 1.7 3h15.6a2 2 0 0 0 1.7-3L13.7 4.3a2 2 0 0 0-3.4 0z"/>
+            <path d="M12 9v4M12 17v.5"/>
+          </svg>
+        </span>
+        <div class="notice-body">
+          <div class="notice-title">安装没有完成</div>
+          <div class="notice-text" id="failText"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="foot">
+  <button class="btn ghost" id="btnCancel">取消</button>
+  <span class="grow"></span>
+  <button class="btn ghost step-back" id="btnBack">上一步</button>
+  <button class="btn primary" id="btnNext">下一步</button>
+</div>
+
+<script>
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const webview = window.chrome && window.chrome.webview ? window.chrome.webview : null;
+
+function send(data) { if (webview) webview.postMessage(data); }
+
+if (webview) webview.addEventListener("message", (e) => handleMessage(e.data));
+
+const cards = {
+  install: { input: $("installDir"), note: $("installNote"), text: $("installNoteText") },
+  data:    { input: $("dataDir"),    note: $("dataNote"),    text: $("dataNoteText") },
+};
+
+const validity = { install: true, data: true };
+let installing = false;
+let installed = false;
+
+// 点了"下一步"但还在等校验结果。
+// 不能直接翻页再校验：路径不合法时会先闪到下一页、再跳回来，
+// 看起来像出了错。等结果回来再决定往哪走。
+let pendingAdvance = false;
+
+// 点了"安装"但数据路径还没校验完。
+// 用户可能改完路径直接点安装（没触发 blur），不先校验就会一路装到
+// 最后才报"这个目录不可写"，白等一趟。
+let pendingInstall = false;
+
+// ==================== 路径校验 ====================
+
+function clearNote(which) {
+  cards[which].note.classList.remove("show");
+  cards[which].input.classList.remove("bad");
+  validity[which] = true;
+  refreshNext();
+}
+
+function showNote(which, msg) {
+  cards[which].note.classList.add("show");
+  cards[which].text.textContent = msg;
+  cards[which].input.classList.add("bad");
+  validity[which] = false;
+  refreshNext();
+}
+
+function checkPath(which) {
+  const v = cards[which].input.value.trim();
+  if (!v) { clearNote(which); return; }
+  send({ type: "validate", target: which, path: v });
+}
+
+["install", "data"].forEach((which) => {
+  const input = cards[which].input;
+
+  // 输入时先只清掉红框，等停手 500ms 再校验：
+  // 边打边报错会让"正在输入 D:\Ap"这种中间状态全变成错误提示
+  let timer = null;
+  input.addEventListener("input", () => {
+    cards[which].input.classList.remove("bad");
+    clearTimeout(timer);
+    timer = setTimeout(() => checkPath(which), 500);
+  });
+
+  input.addEventListener("blur", () => checkPath(which));
+});
+
+// 当前处在第几步。0=安装位置 1=数据位置 2=安装中 3=完成
+let stepIndex = 0;
+
+/**
+ * 按"当前这一步"决定按钮能不能点。
+ *
+ * 之前是全局判断（两个路径都合法才放行），拆步之后这么写就不对了：
+ * 第一步还没看到数据目录，却因为第二步的默认值有问题而卡住，
+ * 用户完全不知道发生了什么。现在只看当前页。
+ */
+function refreshNext() {
+  if (installing || installed) return;
+
+  const cur = stepIndex === 0 ? "install" : stepIndex === 1 ? "data" : null;
+  const ok = cur === null ? true : validity[cur];
+
+  $("btnNext").disabled = !ok;
+}
+
+// ==================== 浏览目录 ====================
+
+$("btnBrowseInstall").addEventListener("click", () =>
+  send({ type: "browse", target: "install" }));
+$("btnBrowseData").addEventListener("click", () =>
+  send({ type: "browse", target: "data" }));
+
+// ==================== 步骤切换 ====================
+
+function setStep(n) {
+  document.querySelectorAll(".step").forEach((el, i) => {
+    el.classList.toggle("active", i === n);
+    el.classList.toggle("done", i < n);
+  });
+}
+
+function showPage(id) {
+  document.querySelectorAll(".page").forEach((p) =>
+    p.classList.toggle("active", p.id === id));
+}
+
+/** 跳到某一步：更新指示条、页面、按钮文案与"上一步"的可见性。 */
+function gotoStep(n) {
+  stepIndex = n;
+  setStep(n);
+
+  const pages = ["pageInstallDir", "pageDataDir", "pageProgress", "pageDone"];
+  showPage(pages[n]);
+
+  $("btnBack").classList.toggle("show", n === 1);
+  $("btnBack").disabled = n !== 1 || installing;
+
+  if (n === 0) $("btnNext").textContent = "下一步";
+  else if (n === 1) $("btnNext").textContent = "安装";
+
+  refreshNext();
+}
+
+// ==================== 日志 ====================
+
+const STEPS_EXPECTED = 5;
+
+function addLog(text, kind) {
+  const line = document.createElement("div");
+  line.className = "log-line" + (kind ? " " + kind : "");
+  line.textContent = text;
+  $("log").appendChild(line);
+  $("log").scrollTop = $("log").scrollHeight;
+}
+
+function bumpProgress(done) {
+  const pct = Math.min(96, Math.round((done / STEPS_EXPECTED) * 100));
+  $("barFill").style.width = pct + "%";
+}
+
+// ==================== 消息 ====================
+
+function handleMessage(m) {
+  if (!m || typeof m !== "object") return;
+
+  switch (m.type) {
+    case "init":
+      $("installDir").value = m.installDir || "";
+      $("dataDir").value = m.dataDir || "";
+      if (m.alreadyInstalled) {
+        $("reinstallNote").style.display = "";
+      }
+      refreshNext();
+      break;
+
+    case "picked": {
+      if (!m.path) break;
+      const card = cards[m.target];
+      if (!card) break;
+      card.input.value = m.path;
+      checkPath(m.target);
+      break;
+    }
+
+    case "validated": {
+      const need = m.target === "install" ? 0 : 1;
+
+      if (m.ok) {
+        clearNote(m.target);
+        if (pendingAdvance) {
+          pendingAdvance = false;
+          gotoStep(need + 1);
+        } else if (pendingInstall) {
+          pendingInstall = false;
+          startInstall();
+        }
+      } else {
+        pendingAdvance = false;
+        pendingInstall = false;
+        showNote(m.target, m.message);
+        // 校验失败说明这一步没过去：如果已经翻页了，退回来让用户改
+        if (stepIndex !== need) gotoStep(need);
+      }
+      break;
+    }
+
+    case "progress":
+      addLog(m.step, "ok");
+      logCount++;
+      bumpProgress(logCount);
+      break;
+
+    case "done": {
+      installing = false;
+      installed = !!m.ok;
+      $("btnClose").disabled = false;
+
+      // 进度条先走满，再切页面——直接跳会让"最后一件事到底做完没"
+      // 变得不明确
+      $("barFill").style.width = "100%";
+      setTimeout(() => showDone(m), m.ok ? 400 : 0);
+      break;
+    }
+  }
+}
+
+let logCount = 0;
+
+function showDone(m) {
+  stepIndex = 3;
+  setStep(3);
+  showPage("pageDone");
+  $("btnBack").classList.remove("show");
+
+  const ok = !!m.ok;
+
+  $("doneIcon").className = "done-icon" + (ok ? "" : " fail");
+  $("doneIcon").innerHTML = ok
+    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>'
+    : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/></svg>';
+
+  $("doneTitle").textContent = ok ? "安装完成" : "安装没有完成";
+
+  if (ok) {
+    // 说明"关掉向导之后才会打开使用窗口"：否则用户点完成时发现
+    // 窗口消失了、过了一会儿才冒出主窗口，会以为流程断了一拍
+    const launchLine = m.willLaunch
+      ? "关闭这个窗口后会自动打开翻译窗口。<br>"
+      : "";
+    $("doneText").innerHTML =
+      launchLine +
+      "按 <b>Ctrl + Alt + T</b> 可在任意界面唤出。<br>" +
+      "首次启动会要求粘贴你自己的 API Key。";
+    $("doneSummary").style.display = "";
+    $("sumInstall").textContent = m.installDir || "";
+    $("sumData").textContent = m.dataDir || "";
+    $("failNote").style.display = "none";
+  } else {
+    $("doneText").textContent = "可以换个安装位置再试一次。";
+    $("doneSummary").style.display = "none";
+    $("failNote").style.display = "";
+    $("failText").textContent = m.error || "未知原因";
+  }
+
+  $("appSub").textContent = ok ? "安装完成" : "安装失败";
+  $("btnCancel").style.display = "none";
+  $("btnNext").textContent = ok ? "完成" : "重试";
+  $("btnNext").disabled = false;
+  $("btnNext").dataset.mode = ok ? "close" : "retry";
+}
+
+// ==================== 按钮 ====================
+
+$("btnNext").addEventListener("click", () => {
+  const mode = $("btnNext").dataset.mode;
+
+  if (mode === "close") { send({ type: "close" }); return; }
+  if (mode === "retry") { location.reload(); return; }
+
+  // 第一步 -> 第二步：先确认当前页的路径已经校验过。
+  // 用户可能填完直接点下一步，blur 还没触发，这里补一次同步兜底。
+  if (stepIndex === 0) {
+    const v = $("installDir").value.trim();
+    if (!v) { showNote("install", "请填写安装位置"); return; }
+
+    pendingAdvance = true;
+    $("btnNext").disabled = true;
+    send({ type: "validate", target: "install", path: v });
+    return;   // 翻页交给 validated 分支
+  }
+
+  // 第二步 -> 先确认数据路径，再装
+  if (stepIndex === 1) {
+    const v = $("dataDir").value.trim();
+    if (!v) { showNote("data", "请填写数据存储位置"); return; }
+
+    pendingInstall = true;
+    $("btnNext").disabled = true;
+    send({ type: "validate", target: "data", path: v });
+    return;
+  }
+});
+
+/** 真正开始安装。只有两条路径都校验过才会走到这里。 */
+function startInstall() {
+  installing = true;
+  refreshNext();
+  $("btnNext").disabled = true;
+  $("btnNext").textContent = "安装中…";
+  $("btnCancel").disabled = true;
+  $("btnClose").disabled = true;
+
+  gotoStep(2);
+  $("btnBack").classList.remove("show");
+  $("log").innerHTML = "";
+  logCount = 0;
+  $("barFill").style.width = "6%";
+
+  send({
+    type: "install",
+    installDir: $("installDir").value.trim(),
+    dataDir: $("dataDir").value.trim(),
+    desktop: $("optDesktop").checked,
+    startMenu: $("optStartMenu").checked,
+    autoStart: $("optAutoStart").checked,
+    launch: $("optLaunch").checked,
+  });
+}
+
+$("btnBack").addEventListener("click", () => {
+  if (installing) return;
+  if (stepIndex > 0) gotoStep(stepIndex - 1);
+});
+
+$("btnCancel").addEventListener("click", () => send({ type: "close" }));
+$("btnClose").addEventListener("click", () => send({ type: "close" }));
+
+// 标题栏空白处拖动窗口
+$("titlebar").addEventListener("mousedown", (e) => {
+  if (e.target.closest("button")) return;
+  send({ type: "drag" });
+});
+
+gotoStep(0);
+send({ type: "ready" });
+</script>
+</body>
+</html>

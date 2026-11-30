@@ -1,0 +1,33 @@
+# ---------- .NET 构建产物 ----------
+# bin/obj 已通过 desktop/Directory.Build.props 统一收到 build/ 下
+build/
+bin/
+obj/
+dist/
+dist-standalone/
+*.user
+*.suo
+.vs/
+
+# ---------- 自检临时输出 ----------
+# 各 --test-* / --capture 参数会往仓库根写临时目录，跑完自行清理。
+# 用通配而不是逐个列举：以前是 _t/ _un/ _ui/ ... 一行一个，每加一个自检
+# 就忘了补一条，目录越堆越多，clone 下来一眼就看到一堆 _xxx 文件夹。
+# 下划线开头 = 临时产物，这个约定比维护名单可靠。
+_*/
+selftest.txt
+*.log
+
+# ---------- 本机配置（含加密后的 Key） ----------
+config.json
+discover.txt
+models.txt
+provider.txt
+
+# ---------- 系统垃圾 ----------
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# ---------- 个人工作区数据 ----------
+.workbuddy/

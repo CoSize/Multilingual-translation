@@ -1,0 +1,20 @@
+<Project>
+
+  <!--
+    把 bin / obj 挪出源码树。
+
+    默认它们会生成在项目目录里（desktop/bin、desktop/obj），
+    打开文件夹就是一堆中间产物，看着乱，也容易误以为是要提交的文件。
+
+    这里统一收到仓库根的 build/ 下，按 输出/中间 分开。
+    用 MSBuildThisFileDirectory 而不是相对路径，避免从别的目录
+    调用 msbuild 时算错位置。
+  -->
+  <PropertyGroup>
+    <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))</RepoRoot>
+
+    <BaseOutputPath>$(RepoRoot)\build\out\</BaseOutputPath>
+    <BaseIntermediateOutputPath>$(RepoRoot)\build\obj\</BaseIntermediateOutputPath>
+  </PropertyGroup>
+
+</Project>
